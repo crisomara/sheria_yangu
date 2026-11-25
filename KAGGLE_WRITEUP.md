@@ -77,8 +77,8 @@ The Analysis Agent performs the most cognitively demanding task: comparing every
 
 ## Key Concepts Demonstrated
 
-### 1. Multi-Agent System (ADK pattern)
-Five agents with explicit roles, structured input/output contracts, and an orchestrator that manages state and sequencing. Each agent is independently testable.
+### 1. Multi-Agent System
+Five agents with explicit roles, structured input/output contracts, and an orchestrator that manages state and sequencing. Each agent is independently testable. The agents are plain Python classes on the OpenAI SDK. Google's Agent Development Kit (ADK) is not used.
 
 ### 2. Custom MCP Server
 `mcp_tools/server.py` exposes the Uganda statute knowledge base as three registered tools, called by the Research Agent through an in-process FastMCP client:
