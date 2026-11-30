@@ -10,9 +10,18 @@ import json
 import threading
 from types import SimpleNamespace
 
+import httpx
+from openai import APIStatusError
+
 from knowledge.uganda_statutes import STATUTE_DB
 
 AGENTS = ("Intake", "Research", "Analysis", "Synthesis")
+
+
+def status_error(code: int) -> APIStatusError:
+    """The error the OpenAI SDK raises when the provider answers with `code`."""
+    request = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+    return APIStatusError("error", response=httpx.Response(code, request=request), body=None)
 
 
 def kb_entry(act_part: str, section: str) -> tuple[int, dict]:

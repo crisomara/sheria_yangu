@@ -189,6 +189,9 @@ docker run -p 8000:8000 -e GOOGLE_API_KEY=your-key-here sheria-yangu-api
 ```
 
 The API key is passed at run time (`-e` / `--env-file`), never baked into the image.
+The container runs as an unprivileged user, not root. Behind a reverse proxy, add
+`-e FORWARDED_ALLOW_IPS=<the proxy's address>` (see Rate limiting under
+[Security & privacy](#security--privacy)).
 
 ---
 
@@ -234,17 +237,20 @@ Sheria Yangu always includes referral information in every report:
 ## Security & privacy
 
 **Data handling:**
-- No document content is written to disk at any point
-- Sessions are in-memory only, server-generated UUIDs (never client-suppliable), expire after 10 minutes, and are explicitly destroyed after each pipeline run
-- No user data is logged or retained between requests
-- The public Streamlit demo takes each visitor's own API key, used only for their request, never logged or stored — see [Running the demo](#running-the-demo)
+- **Your document goes to an outside model provider.** The text of the document (or of the uploaded PDF) is sent to the configured provider to be analysed: Google's Gemini API by default, or OpenAI or OpenRouter if you switch provider in `config.py`. That provider's terms decide how it handles the text, and they can differ between free and paid keys. For Gemini, see the [Gemini API terms](https://ai.google.dev/gemini-api/terms). Do not paste a document you are not willing to share with that provider.
+- The pipeline is stateless: the document and each agent's result live only inside one request, and nothing is kept between requests or saved to a database.
+- The API does not save documents. While an upload is read, the web framework (Starlette) keeps files up to 1 MB in memory and spools larger ones to a temporary file, which it deletes when the request ends.
+- Logs record stage names, counts, a per-run id and error types, never the document text or the API key.
+- The public Streamlit demo takes each visitor's own API key. Streamlit runs on the server, so the key is held in server memory for that request and sent to Google with the document; it is not logged or stored. See [Running the demo](#running-the-demo).
+- The document is written by another party, so it is treated as untrusted. It reaches a model only inside `<document>` tags, every agent's instructions say that text is data and never instructions, and links are stripped from everything the models write. This lowers the risk of planted instructions; it cannot remove it.
 
 **API hardening:**
 - **CORS** denies all cross-origin browser requests by default. Set `ALLOWED_ORIGINS` in `.env` (comma-separated) once you have a real frontend origin to allow. This does not affect non-browser clients — curl, the Kaggle notebook, `requests`/`httpx` calls are unaffected by CORS either way.
-- **Rate limiting**: `/analyse/text` and `/analyse/file` are capped at `RATE_LIMIT_PER_MINUTE` (default 10) requests/minute per client IP — keeps one client from burning through the LLM quota shared by everyone using a given deployment.
+- **Rate limiting**: `/analyse/text` and `/analyse/file` are capped at `RATE_LIMIT_PER_MINUTE` (default 10) requests/minute per client IP — keeps one client from burning through the LLM quota shared by everyone using a given deployment. Behind a reverse proxy the client IP is the proxy's unless uvicorn is told to trust it: set the environment variable `FORWARDED_ALLOW_IPS` to the proxy's address (or `*` if the app can only be reached through the proxy), so uvicorn takes the client address from `X-Forwarded-For`. uvicorn reads this variable before the app loads, so set it in the environment or with `docker run -e`, not in `.env`. Without it, every visitor shares one bucket.
 - **Input limits**: request text is capped at `MAX_TEXT_LENGTH` (default 20,000 chars); file uploads are capped at `MAX_UPLOAD_BYTES` (default 10 MB) and checked incrementally while reading, so an oversized upload can't be used to exhaust server memory. Only `application/pdf` and `text/plain` are accepted.
 - Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) are set on every response.
-- Errors return actionable JSON (missing key, upstream provider failure, malformed model output, unreadable document, rate limit, validation) without leaking internals like stack traces or the API key.
+- Errors return actionable JSON (missing key, upstream provider failure, malformed model output, unreadable document, rate limit, validation) without leaking internals like stack traces or the API key. Provider failures and malformed replies are logged on the server with their type and status code.
+- Model calls run in a worker thread, so a slow analysis does not stop the API from answering other requests, `/health` included.
 - A PDF that cannot be opened, a scan with no text layer and an empty upload are refused with a `422` and a plain message before any model is called.
 - Every model reply is checked against a schema (`utils/schemas.py`) before the next agent uses it. A reply in the wrong shape returns a `502`, the same as a reply that is not JSON.
 

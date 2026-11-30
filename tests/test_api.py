@@ -6,17 +6,19 @@ provider that answers each agent with a canned reply.
 """
 
 import io
+import logging
 import threading
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import agents.intake
 import config
 import main
-from tests.fakes import EVICTION_NOTICE, REPLIES
+from tests.fakes import EVICTION_NOTICE, REPLIES, status_error
 
 # The `client` and `provider` fixtures live in tests/conftest.py.
 
@@ -205,3 +207,43 @@ def test_health_answers_while_an_analysis_is_in_flight(provider, monkeypatch):
     assert answered_while_in_flight, "/health waited for the model call to finish"
     assert results["health"].status_code == 200
     assert results["analysis"].status_code == 200
+
+
+# ── Operations ────────────────────────────────────────────────────────────────
+
+
+def test_a_provider_error_is_logged_without_the_key_or_the_document(client, provider, caplog):
+    provider.errors["Intake"] = status_error(401)
+    with caplog.at_level(logging.WARNING):
+        response = client.post("/analyse/text", json={"text": EVICTION_NOTICE})
+
+    assert response.status_code == 502
+    assert "Model provider request failed: APIStatusError, status 401" in caplog.text
+    assert "test-key-not-used" not in caplog.text
+    assert "THREE (3) DAYS" not in caplog.text
+
+
+@pytest.mark.parametrize("proxy_is_trusted", [True, False])
+def test_rate_limit_keys_on_the_client_only_when_the_proxy_is_trusted(provider, monkeypatch, proxy_is_trusted):
+    """
+    The limiter keys on the client address. Behind a reverse proxy, uvicorn
+    takes that address from X-Forwarded-For only when the proxy is listed in
+    FORWARDED_ALLOW_IPS (default: localhost). Otherwise every visitor shares
+    the proxy's bucket. This wraps the app in the same uvicorn middleware.
+    """
+    monkeypatch.setattr(main.limiter, "enabled", True)
+    main.limiter.reset()
+    trusted = "testclient" if proxy_is_trusted else "127.0.0.1"
+    behind_proxy = TestClient(ProxyHeadersMiddleware(main.app, trusted_hosts=trusted))
+
+    def post_from(address: str) -> int:
+        body = {"text": EVICTION_NOTICE}
+        return behind_proxy.post("/analyse/text", json=body, headers={"X-Forwarded-For": address}).status_code
+
+    try:
+        for _ in range(config.RATE_LIMIT_PER_MINUTE):
+            assert post_from("203.0.113.1") == 200
+        assert post_from("203.0.113.1") == 429
+        assert post_from("203.0.113.2") == (200 if proxy_is_trusted else 429)
+    finally:
+        main.limiter.reset()

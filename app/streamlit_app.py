@@ -239,7 +239,10 @@ st.markdown(
     "Every analysis is a real AI request, so this demo runs on *your own* API key "
     "rather than a shared one. Get a free key at "
     "[aistudio.google.com/apikey](https://aistudio.google.com/apikey). "
-    "It's used only for your request and is never logged or stored."
+    "It's used only for your request and is never logged or stored.\n\n"
+    "**Your document text is sent to Google's Gemini API to be analysed**, under the "
+    "[Gemini API terms](https://ai.google.dev/gemini-api/terms) for your key. "
+    "Don't paste anything you aren't willing to share with Google."
 )
 
 api_key = st.text_input("Your Google API key", type="password", placeholder="AIza...")
