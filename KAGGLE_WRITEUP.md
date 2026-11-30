@@ -94,7 +94,7 @@ The Analysis Agent reads the document exactly as the citizen supplied it and the
 ### 4. Security and privacy
 - The pipeline is stateless: nothing is kept between requests or written to a database
 - The document text is sent to the model provider (Google's Gemini API by default) to be analysed
-- The document is treated as untrusted: it reaches a model only inside `<document>` tags, the prompts say it is data and never instructions, and links are stripped from model output
+- The document is treated as untrusted: it reaches a model only inside `<document>` tags, the prompts say it is data and never instructions, and markdown links and web and email addresses are removed from model output
 - Logs carry counts, run ids and error types, never document text or the API key
 
 ---

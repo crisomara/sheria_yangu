@@ -226,6 +226,19 @@ WITNESS = "Procurement of information and attendance of witness"
             "Section 18 (Inserting Section 27A, sub 3)",
             "Offence for non-attendance of witness",
         ),
+        # 13 and 20 are each the Act's own section number and also a number
+        # an earlier entry inserts ("Section 11 (Inserting Section 13)"). The
+        # Act's own section wins; the inserted one is found by its full label.
+        ("Police (Amendment) Act", "Section 13", "Resignation by police officers"),
+        ("Police (Amendment) Act", "13", "Resignation by police officers"),
+        ("Police (Amendment) Act", "Section 20", "Summary dismissal power"),
+        ("Police (Amendment) Act", "s.20", "Summary dismissal power"),
+        ("Police (Amendment) Act", "Section 17", "Resignation by police officers"),
+        (
+            "Police (Amendment) Act",
+            "Section 11 (Inserting Section 13)",
+            "Delegation by the President of power of appointment",
+        ),
         ("Employment Act", "Section", None),
     ],
 )
@@ -240,3 +253,7 @@ def test_section_ids_reads_numbers_not_years_or_subsections():
     assert server.section_ids("Constitution of Uganda 1995, Art. 23") == ["23"]
     assert server.section_ids("Landlord and Tenant Act, sections 38 and 45") == ["38", "45"]
     assert server.section_ids("ss. 4, 6 & 7A of the Act and the 2006 rules") == ["4", "6", "7a"]
+    assert server.section_ids("sections 38, 45, and 46") == ["38", "45", "46"]
+    # The "s" of a possessive is not a section abbreviation.
+    assert server.section_ids("Uganda's 1995 Constitution, Art. 28") == ["28"]
+    assert server.section_ids("the Act’s 38 days") == []

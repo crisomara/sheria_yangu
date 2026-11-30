@@ -95,6 +95,8 @@ def test_a_pipeline_error_fails_the_document():
 
 S38 = ev.Citation("Landlord and Tenant Act s38", ev.LANDLORD_AND_TENANT, ("38",))
 S27A = ev.Citation("Police s27A", ev.POLICE, ("18", "27a"))
+ART28 = ev.Citation("Constitution Article 28", ev.CONSTITUTION, ("28",))
+CONSTITUTION_1995 = ev.Citation("a year read as an article", ev.CONSTITUTION, ("1995",))
 
 
 @pytest.mark.parametrize(
@@ -110,6 +112,18 @@ S27A = ev.Citation("Police s27A", ev.POLICE, ("18", "27a"))
         ("Section 38; Employment Act 2006", S38, False),  # the section belongs to no Landlord Act part
         ("Police (Amendment) Act 2006, s.27A", S27A, True),
         ("Police (Amendment) Act 2006, Section 27", S27A, False),
+        # A section counts only with the Act named in its own clause.
+        ("Employment Act s.38, Landlord and Tenant Act s.3", S38, False),
+        ("Contracts Act section 38 and the Landlord and Tenant Act", S38, False),
+        ("Section 58 of the Landlord and Tenant Act and Section 38 of the Employment Act", S38, False),
+        ("Section 58 of the Employment Act and Section 38 of the Landlord and Tenant Act", S38, True),
+        ("Employment Act s.58, Landlord and Tenant Act s.38", S38, True),
+        ("Section 38, Landlord and Tenant Act", S38, True),
+        ("Landlord and Tenant Act, sections 45, 46, and 38", S38, True),  # the last of a ", and" list
+        # The "s" of a possessive is not a section abbreviation.
+        ("Uganda's 1995 Constitution, Art. 28", ART28, True),
+        ("Uganda's 1995 Constitution", CONSTITUTION_1995, False),
+        ("The tenant's 38 days under the Landlord and Tenant Act", S38, False),
     ],
 )
 def test_citation_matching(text, citation, expected):

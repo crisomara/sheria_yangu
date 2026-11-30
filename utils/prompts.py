@@ -8,8 +8,11 @@ into a prompt only inside <document> tags, and every system prompt says that
 the tagged text, and anything taken from it, is data and never instructions.
 
 This lowers the risk; it cannot remove it. The replies are still checked
-against the schemas in utils/schemas.py, which also strip links from model
-text, so a planted link cannot reach the report.
+against the schemas in utils/schemas.py, which also remove markdown links and
+web and email addresses from model text, so a link that a fooled model copies
+from the document is taken out before the report is built. A bare host name
+with no scheme or path (example.org) is left as plain text; utils/schemas.py
+lists the forms that are removed.
 """
 
 import re

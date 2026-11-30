@@ -5,8 +5,10 @@ Every /analyse call is a real LLM spend (unlike a typical ML demo with zero
 per-request inference cost), so this demo never touches a server-side API key.
 Each visitor pastes their own free Google AI Studio key. Streamlit runs this
 script on the server, so the key and the document are held in the server's
-memory while the analysis runs, are sent to Google's Gemini API, and are not
-logged, written to disk, or kept after the run (the pipeline is stateless).
+memory for the visitor's browser session: Streamlit keeps form values, and an
+uploaded file, until the tab is closed or the session times out. They are sent
+to Google's Gemini API for each analysis and are never logged or written to
+disk. The pipeline itself keeps nothing between runs.
 
 Originally built as a Gradio app targeting Hugging Face Spaces, but HF now requires
 a PRO subscription for any Space with real compute (Gradio or Docker SDK) — only
@@ -239,7 +241,8 @@ st.markdown(
     "Every analysis is a real AI request, so this demo runs on *your own* API key "
     "rather than a shared one. Get a free key at "
     "[aistudio.google.com/apikey](https://aistudio.google.com/apikey). "
-    "It's used only for your request and is never logged or stored.\n\n"
+    "It's used only for your requests and is never logged or written to disk; "
+    "the server holds it in memory until you close this tab or the session times out.\n\n"
     "**Your document text is sent to Google's Gemini API to be analysed**, under the "
     "[Gemini API terms](https://ai.google.dev/gemini-api/terms) for your key. "
     "Don't paste anything you aren't willing to share with Google."

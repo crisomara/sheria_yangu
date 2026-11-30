@@ -316,11 +316,13 @@ def list_acts() -> list[str]:
     return acts
 
 
-# "Section 38", "s.38", "Art. 23", "sections 38 and 45", "ss 4, 6": a section or
-# article word, then one number or a list of them.
+# "Section 38", "s.38", "Art. 23", "sections 38 and 45", "ss 4, 6, and 7": a
+# section or article word, then one number or a list of them. The "s" of a
+# possessive ("Uganda's 1995", "the Act's 38 days") is not a section word.
 _NUMBER = r"\d+[a-z]?"
 _SECTION_REF = re.compile(
-    rf"\b(?:sections?|secs?|articles?|arts?|ss?)\.?\s*({_NUMBER}(?:\s*(?:,|and|&|or)\s*{_NUMBER})*)\b",
+    rf"(?<!['’])\b(?:sections?|secs?|articles?|arts?|ss?)\.?\s*"
+    rf"({_NUMBER}(?:\s*(?:,\s*(?:and|&|or)?|and|&|or)\s*{_NUMBER})*)\b",
     re.IGNORECASE,
 )
 
@@ -350,7 +352,11 @@ def get_section(act_name: str, section: str) -> Optional[dict]:
         The statute dict if found, or None. The section number must match
         exactly: 'Section 4' never returns Section 40, and '27' never returns
         27A. A section that an amendment inserts ('Section 18 (Inserting
-        Section 27A)') is found by either number.
+        Section 27A)') is found by either number. When a number is one entry's
+        own section and another entry inserts a section with that number,
+        the entry's own section wins: in the Police (Amendment) Act,
+        'Section 13' is 'Section 13 (Inserting Section 17)', not 'Section 11
+        (Inserting Section 13)'.
     """
     in_act = [statute for statute in STATUTE_DB if act_name.lower() in statute["act"].lower()]
 
@@ -364,6 +370,10 @@ def get_section(act_name: str, section: str) -> Optional[dict]:
     numbers = section_ids(section) or re.findall(r"\b\d+[a-z]?\b", section.lower())
     if not numbers:
         return None
+    # An entry's own section number first, then a number it inserts.
+    for statute in in_act:
+        if section_ids(statute["section"])[:1] == numbers[:1]:
+            return statute
     for statute in in_act:
         if numbers[0] in section_ids(statute["section"]):
             return statute

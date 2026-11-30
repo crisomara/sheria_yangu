@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -122,16 +123,56 @@ CASES = (
 )
 
 
-def cites(text: str, citation: Citation) -> bool:
-    """True when one part of `text` names both the Act and one of the sections.
+# A word that names an Act. "Act" keeps its capital, so "an unlawful act" in
+# prose is not read as one.
+_ACT_WORD = re.compile(r"\bAct\b|\b[Cc]onstitution\b")
+# An Act's name, whose own "and" must not split it: capitalised words joined by
+# spaces, "and", "&" or "of", ending in "Act" ("Landlord and Tenant Act").
+_ACT_NAME = re.compile(r"(?:(?!Act\b)(?:[A-Z][\w'’]*|\([A-Z]\w*\))\s+(?:(?:and|&|of)\s+)?){1,8}Act\b")
+_CLAUSE_BREAK = re.compile(r",|\band\b")
 
-    Parts are split at semicolons, so "Section 38; Employment Act" does not
-    pair the section with the wrong Act.
+
+def _clauses(part: str) -> list[str]:
+    """Splits a citation at commas and "and" so that each clause names one Act.
+
+    A piece that names no Act joins the clause before it, or the first clause
+    when it comes before any Act. "Landlord and Tenant Act, sections 38, 45 and
+    46" and "Section 38, Landlord and Tenant Act" each stay whole, while
+    "Employment Act s.38, Landlord and Tenant Act s.3" becomes two clauses.
+    """
+    names = [match.span() for match in _ACT_NAME.finditer(part)]
+    cuts = [
+        match.start()
+        for match in _CLAUSE_BREAK.finditer(part)
+        if not any(start < match.start() < end for start, end in names)
+    ]
+    clauses: list[str] = []
+    leading = ""  # the text before the first Act
+    for start, end in zip([0, *cuts], [*cuts, len(part)], strict=True):
+        piece = part[start:end]
+        if _ACT_WORD.search(piece):
+            clauses.append(leading + piece)
+            leading = ""
+        elif clauses:
+            clauses[-1] += piece
+        else:
+            leading += piece
+    return clauses or [leading]
+
+
+def cites(text: str, citation: Citation) -> bool:
+    """True when one clause of `text` names both the Act and one of the sections.
+
+    A section number counts only with the Act named in its own clause. Clauses
+    end at semicolons, and at a comma or "and" between two Acts, so neither
+    "Section 38; Employment Act" nor "Employment Act s.38, Landlord and Tenant
+    Act s.3" pairs section 38 with the Landlord and Tenant Act.
     """
     for part in str(text).split(";"):
-        lowered = part.lower()
-        if any(name in lowered for name in citation.act_names) and set(section_ids(part)) & set(citation.sections):
-            return True
+        for clause in _clauses(part):
+            names_the_act = any(name in clause.lower() for name in citation.act_names)
+            if names_the_act and set(section_ids(clause)) & set(citation.sections):
+                return True
     return False
 
 

@@ -92,8 +92,9 @@ the model provider, so it needs a real API key.
 - **A lawful tenancy notice (control)**: two months' notice for a monthly tenancy. It
   must get no HIGH risk.
 
-An issue counts only when one risk names both the Act and the section, in its legal
-basis or in what it says the law says. A document passes when all of its checks pass,
+An issue counts only when one risk names the Act with that section, in its legal
+basis or in what it says the law says. A section named next to a different Act
+("Employment Act s.38, Landlord and Tenant Act s.3") does not count. A document passes when all of its checks pass,
 and the script exits with status 1 if any document fails. The checks are tested with a
 negative control: a pipeline that echoes the document back as its finding fails all
 four documents (`--echo-control`, offline). This is a regression signal, not a legal
@@ -166,7 +167,9 @@ streamlit run app/streamlit_app.py
 Opens a local web UI. Paste a free Google API key (get one at
 [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) and either paste
 document text, upload a PDF, or pick one of the three worked examples. The key is used
-only for your own request and is never logged, written to disk, or kept. The document
+only for your own requests and is never logged or written to disk. Streamlit keeps the key
+and the document in server memory as form values until you close the tab or the session
+times out. The document
 text is sent to Google's Gemini API to be analysed (see [Security & privacy](#security--privacy)).
 This app doesn't call the FastAPI service over HTTP — it imports the same agent pipeline
 directly, one process to host, no second point of failure for a portfolio demo. Deployed
@@ -251,8 +254,8 @@ Sheria Yangu always includes referral information in every report:
 - The pipeline is stateless: the document and each agent's result live only inside one request, and nothing is kept between requests or saved to a database.
 - The API does not save documents. While an upload is read, the web framework (Starlette) keeps files up to 1 MB in memory and spools larger ones to a temporary file, which it deletes when the request ends.
 - Logs record stage names, counts, a per-run id and error types, never the document text or the API key.
-- The public Streamlit demo takes each visitor's own API key. Streamlit runs on the server, so the key is held in server memory for that request and sent to Google with the document; it is not logged or stored. See [Running the demo](#running-the-demo).
-- The document is written by another party, so it is treated as untrusted. It reaches a model only inside `<document>` tags, every agent's instructions say that text is data and never instructions, and links are stripped from everything the models write. This lowers the risk of planted instructions; it cannot remove it.
+- The public Streamlit demo takes each visitor's own API key. Streamlit runs on the server, so the key and the document are held in server memory for your browser session (Streamlit keeps form values, and an uploaded file, until the tab is closed or the session times out) and sent to Google for each analysis. They are never logged or written to disk. See [Running the demo](#running-the-demo).
+- The document is written by another party, so it is treated as untrusted. It reaches a model only inside `<document>` tags, every agent's instructions say that text is data and never instructions, and markdown links and web and email addresses are removed from everything the models write. This lowers the risk of planted instructions; it cannot remove it.
 
 **API hardening:**
 - **CORS** denies all cross-origin browser requests by default. Set `ALLOWED_ORIGINS` in `.env` (comma-separated) once you have a real frontend origin to allow. This does not affect non-browser clients — curl, the Kaggle notebook, `requests`/`httpx` calls are unaffected by CORS either way.
