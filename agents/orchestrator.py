@@ -80,16 +80,17 @@ class OrchestratorAgent:
             research = ResearchAgent(api_key=self.api_key)
             research_result = await research.run(
                 document_type=intake_result["document_type"],
-                extracted_text=intake_result["extracted_text"],
                 entities=intake_result["entities"],
             )
             update_session(self.session_id, "research", research_result)
             print(f"[Orchestrator] Found {len(research_result['statutes'])} relevant statutes")
 
-            print("[Orchestrator] Step 3: Analysis agent (Antigravity)...")
+            print("[Orchestrator] Step 3: Analysis agent...")
             analysis = AnalysisAgent(api_key=self.api_key)
             analysis_result = await analysis.run(
-                extracted_text=intake_result["extracted_text"],
+                # The original document and the knowledge-base statute text, not
+                # a model's retyped copy of either.
+                document_text=intake_result["document_text"],
                 entities=intake_result["entities"],
                 statutes=research_result["statutes"],
             )

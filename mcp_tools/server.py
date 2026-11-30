@@ -267,7 +267,9 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
 
     Returns:
         A list of statute dicts, each containing:
-          act, section, title, text, tags
+          id, act, section, title, text, tags
+        where id is the entry's position in the knowledge base, so a caller
+        can refer back to the exact entry.
         At most MAX_RESULTS entries, most relevant first: the sections of the
         governing Act that this kind of document turns on, then related
         sections of that Act, then the constitutional articles that fit. An
@@ -284,7 +286,7 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         score = _statute_score(statute, profiles, topics)
         if score > 0:
             scored.append((-score, position, statute))
-    statutory = [statute for _, _, statute in sorted(scored, key=lambda item: item[:2])]
+    statutory = [{"id": position, **statute} for _, position, statute in sorted(scored, key=lambda item: item[:2])]
 
     wanted = {tag for source in profiles + topics for tag in source["constitutional"]}
     ranked_articles = sorted(
@@ -295,7 +297,7 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         ),
         key=lambda item: item[:2],
     )
-    constitutional = [statute for _, _, statute in ranked_articles]
+    constitutional = [{"id": position, **statute} for _, position, statute in ranked_articles]
     if any(profile["acts"] for profile in profiles):
         constitutional = constitutional[:MAX_CONSTITUTIONAL]
 

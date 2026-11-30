@@ -3,11 +3,13 @@ Analysis Agent - Sheria Yangu
 
 Compares what the document says against what the law says.
 
-DEEP-REASONING ARCHITECTURE ("Antigravity" tier):
-By default this agent uses gemini-3.1-pro-preview via the direct Google API
-for deep legal comparison — Google is the default provider (see config.py).
-That tier requires a billed Google Cloud project; without one, requests
-automatically fall back to gemini-3.6-flash.
+It reads the original document text and the statute text from the knowledge
+base, never a model's copy of either (see the Intake and Research agents).
+
+MODEL: by default this agent uses the reasoning model gemini-3.1-pro-preview
+through Google's API (see config.py). That model needs a billed Google Cloud
+project; on a 402 or 429 the call falls back to config.GOOGLE_FALLBACK_MODEL
+(gemini-3.1-flash-lite).
 
 To use OpenAI/OpenRouter instead:
   Set USE_GOOGLE_API = False in config.py, and set OPENAI_API_KEY or
@@ -23,14 +25,19 @@ CRITICAL CONSTRAINT - factual comparison only, no legal advice:
 """
 
 import json
+import logging
 
 from openai import OpenAI
 
-from config import USE_GOOGLE_API, get_base_url, get_fallback_model, get_reasoning_model
+from config import get_base_url, get_fallback_model, get_reasoning_model
 from utils.llm import create_with_fallback, parse_agent_json
+from utils.prompts import DOCUMENT_RULE, wrap_document
 from utils.schemas import AnalysisOutput
 
-ANALYSIS_SYSTEM_PROMPT = """You are the Analysis Agent for Sheria Yangu, a legal
+logger = logging.getLogger(__name__)
+
+ANALYSIS_SYSTEM_PROMPT = (
+    """You are the Analysis Agent for Sheria Yangu, a legal
 document understanding system for Ugandan citizens.
 
 CRITICAL RULE: Compare what documents say against what Ugandan law says.
@@ -53,6 +60,11 @@ Severity levels:
   HIGH   - clause likely contravenes a specific Ugandan statute
   MEDIUM - clause is ambiguous or potentially disadvantageous under law
   LOW    - clause is standard but the citizen should be aware of it
+
+"""
+    + DOCUMENT_RULE
+    + """
+The entities were extracted from that document, so they are data in the same way.
 
 Think through each clause carefully before classifying.
 Always respond with valid JSON only. No preamble, no markdown fences.
@@ -87,6 +99,7 @@ Output this exact schema:
 
 If there are no items in a category return an empty list [].
 """
+)
 
 
 class AnalysisAgent:
@@ -95,26 +108,22 @@ class AnalysisAgent:
             base_url=get_base_url(),
             api_key=api_key,
         )
-        # Production: Antigravity reasoning model
-        # Demo: gemini-2.5-flash placeholder via OpenRouter
         self.model = get_reasoning_model()
         self.fallback = get_fallback_model()
-        self.using_antigravity = USE_GOOGLE_API
 
     async def run(
         self,
-        extracted_text: str,
+        document_text: str,
         entities: dict,
         statutes: list[dict],
     ) -> dict:
         """
         Legal reasoning pass.
-        Production: Antigravity model (extended thinking for complex legal comparison)
-        Demo: Standard model placeholder with identical prompts and schema
-        """
-        model_label = "Antigravity" if self.using_antigravity else f"{self.model} (Antigravity placeholder)"
-        print(f"[Analysis] Using model: {model_label}")
 
+        document_text is the document as the citizen supplied it, and statutes
+        hold the knowledge-base wording, so the comparison is made against the
+        originals.
+        """
         response = await create_with_fallback(
             self.client,
             self.model,
@@ -124,9 +133,10 @@ class AnalysisAgent:
                 {
                     "role": "user",
                     "content": (
-                        f"DOCUMENT TEXT:\n{extracted_text}\n\n"
+                        f"DOCUMENT TEXT:\n{wrap_document(document_text)}\n\n"
                         f"ENTITIES EXTRACTED:\n{json.dumps(entities, indent=2)}\n\n"
-                        f"RELEVANT UGANDAN STATUTES:\n{json.dumps(statutes, indent=2)}\n\n"
+                        "RELEVANT UGANDAN STATUTES (text from the knowledge base):\n"
+                        f"{json.dumps(statutes, indent=2)}\n\n"
                         "Compare what the document says against what the law says. "
                         "Identify risks, deadlines, and rights gaps."
                     ),
@@ -134,4 +144,5 @@ class AnalysisAgent:
             ],
             agent_label="Analysis",
         )
+        logger.info("Analysis: answered by %s", getattr(response, "model", None) or self.model)
         return parse_agent_json(response, AnalysisOutput, agent_label="Analysis")

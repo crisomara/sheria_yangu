@@ -6,11 +6,30 @@ with a missing key, a null, or the wrong type, and the next stage would then
 fail with a bare server error. These models check every reply before it is
 used. They accept harmless variations (a null list, a number where text is
 expected) and reject anything that would change the meaning of the report.
+
+Every piece of text a model writes also has its links removed. The document
+being analysed was written by another party and may carry a link meant for the
+reader (a fake legal aid site, a payment page). The report's only links are the
+legal aid referrals the code adds, so no model text needs one.
 """
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+
+LINK_REMOVED = "[link removed]"
+
+_MARKDOWN_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")  # [text](url) and ![alt](url)
+_ANGLE_LINK = re.compile(r"<\s*(?:https?:|mailto:|www\.)[^>]*>", re.IGNORECASE)  # <https://...>
+_BARE_LINK = re.compile(r"(?:\bhttps?://|\bwww\.)\S+", re.IGNORECASE)
+
+
+def _without_links(value: str) -> str:
+    """Keeps a markdown link's text, drops its target, and replaces bare web addresses."""
+    value = _MARKDOWN_LINK.sub(lambda match: match.group(1), value)
+    value = _ANGLE_LINK.sub(LINK_REMOVED, value)
+    return _BARE_LINK.sub(LINK_REMOVED, value)
 
 
 def _text(value):
@@ -40,8 +59,9 @@ def _upper_token(value):
     return value
 
 
-Text = Annotated[str, BeforeValidator(_text)]
-TextList = Annotated[list[str], BeforeValidator(_text_list)]
+PlainText = Annotated[str, AfterValidator(_without_links)]
+Text = Annotated[str, BeforeValidator(_text), AfterValidator(_without_links)]
+TextList = Annotated[list[PlainText], BeforeValidator(_text_list)]
 
 
 class _AgentModel(BaseModel):
@@ -58,8 +78,8 @@ class Entities(_AgentModel):
 
 
 class IntakeOutput(_AgentModel):
-    document_type: str = Field(min_length=1)
-    extracted_text: Text = ""
+    # No copy of the document is asked for: the agent keeps the original text.
+    document_type: PlainText = Field(min_length=1)
     entities: Entities = Field(default_factory=Entities)
 
     @field_validator("entities", mode="before")
@@ -68,16 +88,15 @@ class IntakeOutput(_AgentModel):
         return {} if value is None else value
 
 
-class Statute(_AgentModel):
-    act: str = Field(min_length=1)
-    section: Text = ""
-    title: Text = ""
-    text: Text = ""
+class StatuteChoice(_AgentModel):
+    # The id of a statute the Research Agent was offered. The agent looks the
+    # statute up by id, so its wording always comes from the knowledge base.
+    id: int
     relevance: Text = ""
 
 
 class ResearchOutput(_AgentModel):
-    statutes: list[Statute] = []
+    statutes: list[StatuteChoice] = []
 
     @field_validator("statutes", mode="before")
     @classmethod
@@ -118,6 +137,6 @@ class AnalysisOutput(_AgentModel):
 
 
 class SynthesisOutput(_AgentModel):
-    summary: str = Field(min_length=1)
+    summary: PlainText = Field(min_length=1)
     your_rights: TextList = []
     next_steps: TextList = []
