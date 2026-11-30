@@ -8,8 +8,8 @@ Sheria Yangu is an AI-powered multi-agent system that helps Ugandan citizens und
 
 **Sheria Yangu provides legal information, not legal advice.** It surfaces what the law says versus what your document says. For advice specific to your situation, consult a qualified advocate.
 
-🚀 **[Try the live demo](#running-the-demo)** — bring your own free Google API key, paste a document, see a real analysis
-📄 **[Kaggle notebook](notebooks/sheria_yangu_demo.ipynb)** — three worked examples, no setup needed
+🚀 **[Try the live demo](https://sheriayangu.streamlit.app/)** — bring your own free Google API key, paste a document, see a real analysis. The app sleeps when idle, so a first visit may ask you to wake it.
+📄 **[Kaggle notebook](notebooks/sheria_yangu_demo.ipynb)** — three worked examples. It needs a free Google API key added as a Kaggle secret, and is committed without outputs.
 
 ![Demo app screenshot: light-themed UI with a Sheria Yangu hero, an animated scale, a scope and legal disclaimer box, and a document input form](assets/app_preview.png)
 
@@ -68,7 +68,7 @@ flowchart LR
 
 ### Key concepts demonstrated (Kaggle course requirements)
 
-- ✅ **Multi-agent system (ADK)** — Orchestrator + four specialist agents
+- ✅ **Multi-agent system** — Orchestrator + four specialist agents, written as plain Python classes on the OpenAI SDK with Gemini models. Google's Agent Development Kit (ADK) is not used.
 - ✅ **MCP Server** — `mcp_tools/server.py` exposes the statute knowledge base as a tool, called via an in-process FastMCP client from the Research Agent
 - ✅ **Security** — Session-scoped only, no PII/document content persists to disk, plus rate limiting, input size limits, restricted CORS, and security headers (see [Security & privacy](#security--privacy))
 
@@ -160,7 +160,8 @@ only for your own request — it's never logged, written to disk, or persisted (
 session-destruction guarantee the API gives, see [Security & privacy](#security--privacy)).
 This app doesn't call the FastAPI service over HTTP — it imports the same agent pipeline
 directly, one process to host, no second point of failure for a portfolio demo. Deployed
-on [Streamlit Community Cloud](https://streamlit.io/cloud) (free, no card required),
+at [sheriayangu.streamlit.app](https://sheriayangu.streamlit.app/) on Streamlit Community
+Cloud (free, no card required),
 same platform as the Music Recommender project — Hugging Face Spaces was the original
 target but now requires a PRO subscription for any Space with real compute (Gradio or
 Docker SDK), so this was rebuilt from an earlier Gradio version rather than paying to
@@ -279,7 +280,6 @@ notebooks/
 main.py                    # FastAPI entry point
 config.py                   # provider/model config (Google default, OpenAI/OpenRouter alternate)
 Dockerfile                   # containerizes main.py
-CHECKLIST.md                  # portfolio-readiness checklist for this project
 ```
 
 ---

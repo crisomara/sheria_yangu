@@ -31,13 +31,13 @@ LEGAL_REFERRALS = [
     {
         "name": "Uganda Law Society",
         "phone": "0414-254848",
-        "url": "https://www.ugandabar.or.ug",
+        "url": "https://www.uls.or.ug",
         "notes": "Can refer you to a qualified advocate.",
     },
     {
         "name": "FIDA Uganda",
         "phone": "0414-530848",
-        "url": "https://www.fidauganda.org",
+        "url": "https://fidauganda.or.ug",
         "notes": "Free legal aid for women and vulnerable groups.",
     },
     {"name": "LASPNET", "url": "https://www.laspnet.org", "notes": "Network of legal aid providers across Uganda."},
