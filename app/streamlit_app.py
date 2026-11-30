@@ -37,7 +37,6 @@ from openai import APIError
 from agents.orchestrator import OrchestratorAgent
 from tests.test_pipeline import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
 from utils.errors import ModelOutputError, UnreadableDocumentError
-from utils.session import new_session
 
 SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 SEVERITY_EMOJI = {"HIGH": "🔴", "MEDIUM": "🟠", "LOW": "🟡"}
@@ -282,8 +281,7 @@ if submitted:
     elif uploaded_file is None and not document_text.strip():
         st.warning("Paste some document text or upload a file first, or pick an example above.")
     else:
-        session_id = new_session()
-        orchestrator = OrchestratorAgent(session_id=session_id, api_key=api_key.strip())
+        orchestrator = OrchestratorAgent(api_key=api_key.strip())
 
         with st.spinner("Running the four-agent pipeline (this takes a moment)..."):
             try:

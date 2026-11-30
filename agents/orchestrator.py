@@ -18,7 +18,7 @@ from agents.intake import IntakeAgent
 from agents.research import ResearchAgent
 from agents.synthesis import SynthesisAgent
 from config import get_api_key
-from utils.session import destroy_session, update_session
+from utils.session import destroy_session, new_session, update_session
 
 DISCLAIMER = (
     "Sheria Yangu provides legal information based on Ugandan law, "
@@ -51,12 +51,12 @@ LEGAL_REFERRALS = [
 
 
 class OrchestratorAgent:
-    def __init__(self, session_id: str, api_key: Optional[str] = None):
-        self.session_id = session_id
+    def __init__(self, api_key: Optional[str] = None):
         # api_key is optional so the FastAPI service (env-configured key) and a
         # bring-your-own-key demo (visitor-supplied key, never touches the server's
         # own quota) can share this same orchestrator unmodified.
         self.api_key = api_key or get_api_key()
+        self.session_id: Optional[str] = None
 
     async def run(
         self,
@@ -64,7 +64,10 @@ class OrchestratorAgent:
         raw_bytes: Optional[bytes] = None,
         mime_type: Optional[str] = None,
     ) -> dict:
-        """Run the full pipeline. Session destroyed after completion."""
+        """Run the full pipeline. The session exists only while the run does."""
+        # Created here, not by the caller, so a request that fails before the
+        # run starts (no API key, for one) leaves nothing behind.
+        self.session_id = new_session()
         try:
             print("[Orchestrator] Step 1: Intake agent...")
             intake = IntakeAgent(api_key=self.api_key)

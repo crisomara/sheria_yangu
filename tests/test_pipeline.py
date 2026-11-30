@@ -15,7 +15,6 @@ import asyncio
 
 from agents.orchestrator import OrchestratorAgent
 from config import get_api_key
-from utils.session import new_session
 
 # ── Sample documents ──────────────────────────────────────────────────────────
 
@@ -93,8 +92,7 @@ async def run_test(name: str, document: str):
         print(f"ERROR: {e}")
         return
 
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id)
+    orchestrator = OrchestratorAgent()
 
     try:
         result = await orchestrator.run(document_text=document)

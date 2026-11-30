@@ -53,6 +53,24 @@ def test_oversized_upload_is_rejected(client, monkeypatch):
     assert client.post("/analyse/file", files=files).status_code == 413
 
 
+def test_a_request_with_no_key_leaves_no_session_behind(client, monkeypatch):
+    from utils import session
+
+    monkeypatch.setattr(config, "USE_GOOGLE_API", True)
+    monkeypatch.setattr(config, "GOOGLE_API_KEY", "")
+    before = set(session._sessions)
+    assert client.post("/analyse/text", json={"text": "Notice to vacate in 3 days."}).status_code == 500
+    assert set(session._sessions) == before
+
+
+def test_a_finished_run_leaves_no_session_behind(client, provider):
+    from utils import session
+
+    before = set(session._sessions)
+    assert client.post("/analyse/text", json={"text": EVICTION_NOTICE}).status_code == 200
+    assert set(session._sessions) == before
+
+
 def test_missing_api_key_returns_clear_error(client, monkeypatch):
     monkeypatch.setattr(config, "USE_GOOGLE_API", True)
     monkeypatch.setattr(config, "GOOGLE_API_KEY", "")

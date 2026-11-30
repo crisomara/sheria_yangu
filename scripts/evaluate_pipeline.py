@@ -34,7 +34,6 @@ from pathlib import Path
 from agents.orchestrator import OrchestratorAgent
 from config import get_api_key
 from tests.test_pipeline import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
-from utils.session import new_session
 
 EXPECTED_TOP_LEVEL_KEYS = {
     "session_id",
@@ -77,8 +76,7 @@ def _matches_any(haystack_items: list[dict], fields: tuple[str, ...], needles: l
 
 
 async def run_one(name: str, document_text: str, api_key: str) -> dict:
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id, api_key=api_key)
+    orchestrator = OrchestratorAgent(api_key=api_key)
 
     start = time.perf_counter()
     error = None

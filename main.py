@@ -19,7 +19,6 @@ from slowapi.util import get_remote_address
 import config
 from agents.orchestrator import OrchestratorAgent
 from utils.errors import ModelOutputError, UnreadableDocumentError
-from utils.session import new_session
 
 app = FastAPI(
     title="Sheria Yangu",
@@ -153,8 +152,7 @@ async def analyse_text(request: Request, body: TextQueryRequest):
     Accepts raw pasted text — a contract clause, a notice, a query.
     No file upload needed; ideal for the Kaggle notebook demo.
     """
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id)
+    orchestrator = OrchestratorAgent()
     result = await orchestrator.run(document_text=body.text)
     return result
 
@@ -171,8 +169,7 @@ async def analyse_file(request: Request, file: UploadFile = File(...)):
 
     raw_bytes = await _read_upload_within_limit(file)
 
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id)
+    orchestrator = OrchestratorAgent()
     result = await orchestrator.run(raw_bytes=raw_bytes, mime_type=file.content_type)
     return result
 

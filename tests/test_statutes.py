@@ -221,7 +221,11 @@ WITNESS = "Procurement of information and attendance of witness"
         ("Police", "27a", WITNESS),
         ("Police (Amendment) Act", "Section 27", None),
         ("Police (Amendment) Act", "Section 3", None),  # not the "sub 3" entry
-        ("Police (Amendment) Act", "Section 18 (Inserting Section 27A, sub 3)", "Offence for non-attendance of witness"),
+        (
+            "Police (Amendment) Act",
+            "Section 18 (Inserting Section 27A, sub 3)",
+            "Offence for non-attendance of witness",
+        ),
         ("Employment Act", "Section", None),
     ],
 )
