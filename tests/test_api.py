@@ -6,26 +6,18 @@ provider that answers each agent with a canned reply.
 """
 
 import io
-import json
-from types import SimpleNamespace
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
-import agents.analysis
 import agents.intake
-import agents.research
-import agents.synthesis
 import config
 import main
+from tests.fakes import EVICTION_NOTICE, REPLIES
 
-
-@pytest.fixture
-def client(monkeypatch):
-    # Rate limiting is covered by slowapi itself; disable it so test order can't trip it.
-    monkeypatch.setattr(main.limiter, "enabled", False)
-    return TestClient(main.app)
+# The `client` and `provider` fixtures live in tests/conftest.py.
 
 
 def test_health(client):
@@ -70,81 +62,6 @@ def test_missing_api_key_returns_clear_error(client, monkeypatch):
 
 
 # ── The whole pipeline against a fake provider ────────────────────────────────
-
-EVICTION_NOTICE = "NOTICE TO VACATE. You are required to vacate the premises within THREE (3) DAYS. Signed, Landlord."
-
-REPLIES = {
-    "Intake": {
-        "document_type": "Eviction Notice",
-        "extracted_text": "",
-        "entities": {
-            "parties": ["Landlord", "Tenant"],
-            "dates": [],
-            "amounts": [],
-            "obligations": ["Vacate the premises within 3 days"],
-            "jurisdiction": "Uganda",
-        },
-    },
-    "Research": {
-        "statutes": [
-            {
-                "act": "The Landlord and Tenant Act, 2022",
-                "section": "Section 38",
-                "title": "Termination after notice",
-                "text": "In the case of a monthly tenancy; thirty days' notice.",
-                "relevance": "Sets the notice a landlord must give.",
-            }
-        ]
-    },
-    "Analysis": {
-        "risks": [
-            {
-                "clause": "Vacate within 3 days",
-                "severity": "high",
-                "what_document_says": "Three days to vacate.",
-                "what_law_says": "Thirty days for a monthly tenancy.",
-                "legal_basis": "The Landlord and Tenant Act, 2022, Section 38",
-                "plain_explanation": "The notice is shorter than the law allows.",
-            }
-        ],
-        "deadlines": [{"description": "Date to vacate", "date_mentioned": None, "urgency": "immediate"}],
-        "rights_gaps": None,
-    },
-    "Synthesis": {
-        "summary": "This is a notice asking you to leave your home.",
-        "your_rights": ["You are entitled to the notice period set by law."],
-        "next_steps": ["You may ask the landlord for the notice in writing."],
-    },
-}
-
-
-class FakeProvider:
-    """Stands in for the OpenAI client of every agent and answers by agent name."""
-
-    def __init__(self):
-        self.replies = dict(REPLIES)
-        self.calls: list[str] = []
-        self.prompts: dict[str, str] = {}
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
-
-    def _create(self, model, messages):
-        system_prompt = messages[0]["content"]
-        agent = next(name for name in REPLIES if f"{name} Agent" in system_prompt)
-        self.calls.append(agent)
-        self.prompts[agent] = messages[1]["content"]
-        reply = self.replies[agent]
-        content = reply if reply is None or isinstance(reply, str) else json.dumps(reply)
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
-
-
-@pytest.fixture
-def provider(monkeypatch):
-    fake = FakeProvider()
-    for module in (agents.intake, agents.research, agents.analysis, agents.synthesis):
-        monkeypatch.setattr(module, "OpenAI", lambda **kwargs: fake)
-    monkeypatch.setattr(config, "USE_GOOGLE_API", True)
-    monkeypatch.setattr(config, "GOOGLE_API_KEY", "test-key-not-used")
-    return fake
 
 
 def _blank_pdf() -> bytes:
@@ -248,3 +165,35 @@ def test_unexpected_error_still_answers_in_json_with_security_headers(provider, 
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Referrer-Policy"] == "no-referrer"
+
+
+# ── A slow model call must not freeze the API ─────────────────────────────────
+
+
+def test_health_answers_while_an_analysis_is_in_flight(provider, monkeypatch):
+    monkeypatch.setattr(main.limiter, "enabled", False)
+    provider.hold = threading.Event()  # every model call waits here, like a slow provider
+    results: dict = {}
+
+    # Used as a context manager, TestClient sends every request to one event
+    # loop, the way a single uvicorn worker does.
+    with TestClient(main.app) as client:
+        analysis = threading.Thread(
+            target=lambda: results.update(analysis=client.post("/analyse/text", json={"text": EVICTION_NOTICE}))
+        )
+        health = threading.Thread(target=lambda: results.update(health=client.get("/health")))
+        analysis.start()
+        try:
+            assert provider.in_flight.wait(timeout=10), "the analysis never reached the model"
+            health.start()
+            health.join(timeout=5)
+            answered_while_in_flight = not health.is_alive()
+        finally:
+            provider.hold.set()
+            analysis.join(timeout=30)
+            if health.ident is not None:  # started
+                health.join(timeout=30)
+
+    assert answered_while_in_flight, "/health waited for the model call to finish"
+    assert results["health"].status_code == 200
+    assert results["analysis"].status_code == 200
