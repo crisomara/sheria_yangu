@@ -12,7 +12,7 @@ import os
 import pytest
 
 from agents.orchestrator import OrchestratorAgent
-from tests.test_pipeline import EVICTION_NOTICE
+from knowledge.samples import EVICTION_NOTICE
 
 pytestmark = [
     pytest.mark.live,

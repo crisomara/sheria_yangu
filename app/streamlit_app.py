@@ -2,11 +2,11 @@
 Sheria Yangu — Streamlit demo, bring-your-own-key.
 
 Every /analyse call is a real LLM spend (unlike a typical ML demo with zero
-per-request inference cost), so this demo never touches a server-side API key —
-each visitor pastes their own free Google AI Studio key, which is used only for
-their own request and is never logged, written to disk, or stored beyond the
-single pipeline run (same session-destruction guarantee as the FastAPI service,
-see utils/session.py).
+per-request inference cost), so this demo never touches a server-side API key.
+Each visitor pastes their own free Google AI Studio key. Streamlit runs this
+script on the server, so the key and the document are held in the server's
+memory while the analysis runs, are sent to Google's Gemini API, and are not
+logged, written to disk, or kept after the run (the pipeline is stateless).
 
 Originally built as a Gradio app targeting Hugging Face Spaces, but HF now requires
 a PRO subscription for any Space with real compute (Gradio or Docker SDK) — only
@@ -19,7 +19,7 @@ Run locally:
 
 Deploy: connect this repo to Streamlit Community Cloud (share.streamlit.io), set
 this file as the entry point. No secrets need to be configured on the deployment
-itself, since the key lives only in each visitor's own browser session.
+itself, since each visitor brings their own key.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import streamlit as st
 from openai import APIError
 
 from agents.orchestrator import OrchestratorAgent
-from tests.test_pipeline import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
+from knowledge.samples import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
 from utils.errors import ModelOutputError, UnreadableDocumentError
 
 SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}

@@ -33,7 +33,7 @@ from pathlib import Path
 
 from agents.orchestrator import OrchestratorAgent
 from config import get_api_key
-from tests.test_pipeline import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
+from knowledge.samples import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
 
 EXPECTED_TOP_LEVEL_KEYS = {
     "session_id",

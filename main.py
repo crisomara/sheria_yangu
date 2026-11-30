@@ -119,13 +119,13 @@ app.add_middleware(
 
 class TextQueryRequest(BaseModel):
     # max_length keeps a single request from burning excessive LLM tokens/quota;
-    # a real notice/contract/summons is well under this. session_id is
-    # deliberately NOT client-suppliable — always server-generated (see
-    # utils/session.py) so a client can never reference someone else's session.
+    # a real notice/contract/summons is well under this.
     text: str = Field(..., min_length=1, max_length=config.MAX_TEXT_LENGTH)
 
 
 class AnalysisResponse(BaseModel):
+    # An id made for this one run. It matches the server's log lines for the
+    # run; nothing is stored under it. The name is kept for existing clients.
     session_id: str
     document_type: str
     summary: str
