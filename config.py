@@ -79,9 +79,9 @@ def get_standard_model() -> str:
 def get_reasoning_model() -> str:
     """
     Returns the reasoning model for the Analysis Agent.
-    Default:   gemini-3.1-pro-preview (deep-reasoning tier; "Antigravity" in project
-               docs). Requires a billed Google Cloud project; falls back to
-               gemini-3.6-flash on 402/429 if billing isn't enabled.
+    Default:   gemini-3.1-pro-preview (Gemini's reasoning tier). Requires a billed
+               Google Cloud project; on a 402 or 429 the call falls back to
+               GOOGLE_FALLBACK_MODEL (gemini-3.1-flash-lite).
     Alternate: gpt-4o (direct OpenAI) or gemini-2.5-flash (OpenRouter), whichever key is set
     """
     if USE_GOOGLE_API:

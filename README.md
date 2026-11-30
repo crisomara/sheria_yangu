@@ -48,7 +48,7 @@ flowchart LR
     Rep --> Rep5[Options available to you]
     Rep --> Rep6[Legal aid referrals]
 
-    O -.destroys session.-> Done[Session data discarded]
+    O -.keeps nothing.-> Done[Nothing stored between requests]
 
     subgraph serving["Serving layer"]
         API[FastAPI\nmain.py] --> O
@@ -64,13 +64,13 @@ flowchart LR
 | **Research** | Queries the Uganda statute knowledge base for relevant provisions |
 | **Analysis** | Compares what the document says vs what the law says; flags risks and deadlines |
 | **Synthesis** | Rewrites findings in plain language; surfaces rights and options |
-| **Orchestrator** | Coordinates the pipeline; destroys session data after completion |
+| **Orchestrator** | Coordinates the pipeline; keeps nothing between requests |
 
 ### Key concepts demonstrated (Kaggle course requirements)
 
-- ✅ **Multi-agent system** — Orchestrator + four specialist agents, written as plain Python classes on the OpenAI SDK with Gemini models. Google's Agent Development Kit (ADK) is not used.
-- ✅ **MCP Server** — `mcp_tools/server.py` exposes the statute knowledge base as a tool, called via an in-process FastMCP client from the Research Agent
-- ✅ **Security** — Session-scoped only, no PII/document content persists to disk, plus rate limiting, input size limits, restricted CORS, and security headers (see [Security & privacy](#security--privacy))
+- ✅ **Multi-agent system**: Orchestrator + four specialist agents, written as plain Python classes on the OpenAI SDK with Gemini models. Google's Agent Development Kit (ADK) is not used.
+- ✅ **MCP Server**: `mcp_tools/server.py` exposes the statute knowledge base as a tool, called via an in-process FastMCP client from the Research Agent
+- ✅ **Security**: stateless pipeline (nothing kept between requests), the document treated as untrusted data, rate limiting, input size limits, restricted CORS, and security headers (see [Security & privacy](#security--privacy))
 
 ---
 
@@ -166,8 +166,8 @@ streamlit run app/streamlit_app.py
 Opens a local web UI. Paste a free Google API key (get one at
 [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) and either paste
 document text, upload a PDF, or pick one of the three worked examples. The key is used
-only for your own request — it's never logged, written to disk, or persisted (same
-session-destruction guarantee the API gives, see [Security & privacy](#security--privacy)).
+only for your own request and is never logged, written to disk, or kept. The document
+text is sent to Google's Gemini API to be analysed (see [Security & privacy](#security--privacy)).
 This app doesn't call the FastAPI service over HTTP — it imports the same agent pipeline
 directly, one process to host, no second point of failure for a portfolio demo. Deployed
 at [sheriayangu.streamlit.app](https://sheriayangu.streamlit.app/) on Streamlit Community
@@ -180,8 +180,8 @@ host a portfolio demo.
 ### Via the Kaggle notebook
 
 Open `notebooks/sheria_yangu_demo.ipynb` and run all cells. Three worked examples are
-provided: eviction notice, employment contract, police summons. No setup beyond a
-Kaggle account.
+provided: eviction notice, employment contract, police summons. It needs a free Google
+API key added as a Kaggle secret named `GOOGLE_API_KEY`.
 
 ### Via the API
 
@@ -224,8 +224,8 @@ Provisions drawn from:
 - Constitution of Uganda 1995 (as amended)
 - Employment Act 2006 (Cap. 219)
 - Landlord and Tenant Act 2022
-- Land Act 1998 (Cap. 227)
-- Police Act 2006 (Cap. 303)
+- Land (Amendment) Act 2010
+- Police (Amendment) Act 2006
 - Contracts Act 2010
 - Tier 4 Microfinance Institutions and Moneylenders Act 2016
 
@@ -256,7 +256,7 @@ Sheria Yangu always includes referral information in every report:
 
 **API hardening:**
 - **CORS** denies all cross-origin browser requests by default. Set `ALLOWED_ORIGINS` in `.env` (comma-separated) once you have a real frontend origin to allow. This does not affect non-browser clients — curl, the Kaggle notebook, `requests`/`httpx` calls are unaffected by CORS either way.
-- **Rate limiting**: `/analyse/text` and `/analyse/file` are capped at `RATE_LIMIT_PER_MINUTE` (default 10) requests/minute per client IP — keeps one client from burning through the LLM quota shared by everyone using a given deployment. Behind a reverse proxy the client IP is the proxy's unless uvicorn is told to trust it: set the environment variable `FORWARDED_ALLOW_IPS` to the proxy's address (or `*` if the app can only be reached through the proxy), so uvicorn takes the client address from `X-Forwarded-For`. uvicorn reads this variable before the app loads, so set it in the environment or with `docker run -e`, not in `.env`. Without it, every visitor shares one bucket.
+- **Rate limiting**: `/analyse/text` and `/analyse/file` are capped at `RATE_LIMIT_PER_MINUTE` (default 10) requests/minute per client IP. This keeps one client from burning through the LLM quota shared by everyone using a given deployment. Behind a reverse proxy the client IP is the proxy's unless uvicorn is told to trust it: set the environment variable `FORWARDED_ALLOW_IPS` to the proxy's address (or `*` if the app can only be reached through the proxy), so uvicorn takes the client address from `X-Forwarded-For`. uvicorn reads this variable before the app loads, so set it in the environment or with `docker run -e`, not in `.env`. Without it, every visitor shares one bucket.
 - **Input limits**: request text is capped at `MAX_TEXT_LENGTH` (default 20,000 chars); file uploads are capped at `MAX_UPLOAD_BYTES` (default 10 MB) and checked incrementally while reading, so an oversized upload can't be used to exhaust server memory. Only `application/pdf` and `text/plain` are accepted.
 - Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) are set on every response.
 - Errors return actionable JSON (missing key, upstream provider failure, malformed model output, unreadable document, rate limit, validation) without leaking internals like stack traces or the API key. Provider failures and malformed replies are logged on the server with their type and status code.
@@ -267,7 +267,7 @@ Sheria Yangu always includes referral information in every report:
 **Not covered — deliberately out of scope for now:**
 - No end-user authentication. This is intentional: the product's mission is open access for citizens, not a gated service. If you deploy this publicly, the rate limiting above is your main abuse control, not auth.
 - No TLS/HTTPS termination — that's a deployment-layer concern (reverse proxy / hosting platform), not application code.
-- The knowledge base and risk analysis have not been reviewed by a licensed advocate. Treat this as a working prototype, not a source of truth, until that review happens. This is also why `scripts/evaluate_pipeline.py`'s rubric checks are described as a regression signal, not a legal-accuracy certification.
+- The knowledge base and risk analysis have not been reviewed by a licensed advocate. Treat this as a working prototype, not a source of truth, until that review happens. This is also why `scripts/evaluate_pipeline.py`'s checks are described as a regression signal, not a legal-accuracy certification.
 
 ---
 
@@ -275,24 +275,26 @@ Sheria Yangu always includes referral information in every report:
 
 ```
 agents/
-  orchestrator.py      # coordinates the 4-agent pipeline, destroys session on completion
+  orchestrator.py      # runs the 4-agent pipeline; keeps nothing between requests
   intake.py             # classify document, extract entities
   research.py            # query statute KB via MCP
   analysis.py             # document-vs-law comparison, risk/deadline extraction
   synthesis.py             # plain-language citizen report
 knowledge/
   uganda_statutes.py    # statute knowledge base
+  samples.py            # sample documents for the demo and the evaluation
 mcp_tools/
   server.py              # exposes the knowledge base as an MCP tool
 utils/
-  llm.py                 # shared LLM call helper with model fallback
-  session.py               # in-memory, TTL-expiring, session-destroying session store
+  llm.py                 # model call helper (worker thread, fallback) and reply parsing
+  prompts.py             # delimits the untrusted document in prompts
+  schemas.py             # checks every model reply; strips links from model text
+  errors.py              # errors the API answers with a plain message
 app/
   streamlit_app.py        # Streamlit demo, bring-your-own-key
 scripts/
-  evaluate_pipeline.py   # scored evaluation harness (schema validity, rubric, latency)
-tests/
-  test_pipeline.py        # manual smoke test (3 worked examples)
+  evaluate_pipeline.py   # scored evaluation: cited Act and section, lawful control, echo control
+tests/                   # offline test suite (a fake provider stands in for the model)
 notebooks/
   sheria_yangu_demo.ipynb # Kaggle demo notebook
 main.py                    # FastAPI entry point
@@ -309,7 +311,7 @@ Every push and pull request runs two GitHub Actions workflows:
 - **CI** (`.github/workflows/ci.yml`): `ruff check` and `ruff format --check`; `pytest` with coverage on Python 3.11 and 3.12 (the coverage report is uploaded as a build artifact); and a Docker job that builds the image and boots the API until `/health` answers.
 - **Security** (`.github/workflows/security.yml`, also weekly): gitleaks secret scanning over the full history, `pip-audit` on `requirements.txt`, CodeQL analysis for Python, dependency review on pull requests, and actionlint on the workflow files.
 
-No API keys are configured in CI and no test calls a model provider. The tests cover the session store, the statute knowledge base and MCP tools, the model-fallback helper, agent response parsing (with a fake client), the FastAPI endpoints (validation, size limits, security headers, missing-key error) and a render check of the Streamlit demo. The one live end-to-end test skips itself unless `GOOGLE_API_KEY` is set, so it only runs when you opt in locally:
+No API keys are configured in CI and no test calls a model provider. The tests cover the statute knowledge base and MCP tools, the model-fallback helper, the reply schemas, the whole pipeline against a fake provider (including planted instructions and links in the document, and `/health` answering during a slow model call), the FastAPI endpoints (validation, size limits, security headers, missing-key error, logging, rate limiting behind a proxy), the evaluation's scoring and its echo control, and the Streamlit demo running a worked example. The one live end-to-end test skips itself unless `GOOGLE_API_KEY` is set, so it only runs when you opt in locally:
 
 ```
 pip install -r requirements.txt -r requirements-dev.txt
