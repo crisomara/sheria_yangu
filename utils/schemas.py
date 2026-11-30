@@ -20,12 +20,15 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 
 LINK_REMOVED = "[link removed]"
 
-_MARKDOWN_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")  # [text](url) and ![alt](url)
-_ANGLE_LINK = re.compile(r"<\s*(?:https?:|mailto:|www\.)[^>]*>", re.IGNORECASE)  # <https://...>
+# Model text can repeat the user's document, so each pattern is bounded and
+# cannot cross a bracket, parenthesis or space it is looking for. A long run of
+# "[" or "<http:" with nothing closing it is then read in linear time.
+_MARKDOWN_LINK = re.compile(r"!?\[([^\[\]\n]{0,500})\]\([^()\s]{0,2000}\)")  # [text](url) and ![alt](url)
+_ANGLE_LINK = re.compile(r"<(?:https?:|mailto:|www\.)[^<>\s]*>", re.IGNORECASE)  # <https://...>
 _BARE_LINK = re.compile(r"(?:\bhttps?://|\bwww\.)\S+", re.IGNORECASE)
 
 
-def _without_links(value: str) -> str:
+def strip_links(value: str) -> str:
     """Keeps a markdown link's text, drops its target, and replaces bare web addresses."""
     value = _MARKDOWN_LINK.sub(lambda match: match.group(1), value)
     value = _ANGLE_LINK.sub(LINK_REMOVED, value)
@@ -59,8 +62,8 @@ def _upper_token(value):
     return value
 
 
-PlainText = Annotated[str, AfterValidator(_without_links)]
-Text = Annotated[str, BeforeValidator(_text), AfterValidator(_without_links)]
+PlainText = Annotated[str, AfterValidator(strip_links)]
+Text = Annotated[str, BeforeValidator(_text), AfterValidator(strip_links)]
 TextList = Annotated[list[PlainText], BeforeValidator(_text_list)]
 
 
