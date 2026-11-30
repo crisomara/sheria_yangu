@@ -125,7 +125,7 @@ def test_schemas_accept_harmless_variations():
         "Intake",
     )
     assert intake["entities"]["amounts"] == ["500000", "UGX 2m"]
-    assert intake["extracted_text"] == ""
+    assert "extracted_text" not in intake  # the model is no longer asked to copy the document
 
     analysis = parse_agent_json(
         _completion(
@@ -146,6 +146,8 @@ def test_schemas_accept_harmless_variations():
     assert analysis["rights_gaps"] == []
 
     assert parse_agent_json(_completion('{"statutes": null}'), ResearchOutput, "Research") == {"statutes": []}
+    research = parse_agent_json(_completion('{"statutes": [{"id": "32", "relevance": null}]}'), ResearchOutput, "R")
+    assert research == {"statutes": [{"id": 32, "relevance": ""}]}
 
     synthesis = parse_agent_json(
         _completion(json.dumps({"summary": "An eviction notice.", "your_rights": "One right.", "next_steps": None})),
@@ -163,6 +165,7 @@ def test_schemas_accept_harmless_variations():
         (AnalysisOutput, {"risks": [{"clause": "x"}]}),
         (AnalysisOutput, {"risks": "none"}),
         (ResearchOutput, {"statutes": [{"section": "Section 58"}]}),
+        (ResearchOutput, {"statutes": [{"id": "Section 58"}]}),
         (SynthesisOutput, {"your_rights": [], "next_steps": []}),
         (SynthesisOutput, {"summary": "ok", "your_rights": [{"right": "x"}]}),
     ],
@@ -181,12 +184,13 @@ def _intake_with(content: str) -> IntakeAgent:
     return agent
 
 
-def test_intake_parses_fenced_json_and_backfills_text():
-    payload = {"document_type": "Eviction Notice", "extracted_text": "", "entities": {"parties": []}}
+def test_intake_returns_the_text_it_read_not_the_model_copy():
+    payload = {"document_type": "Eviction Notice", "extracted_text": "Vacate in 30 days.", "entities": {}}
     agent = _intake_with("```json\n" + json.dumps(payload) + "\n```")
     result = asyncio.run(agent.run(document_text="Vacate in 3 days."))
     assert result["document_type"] == "Eviction Notice"
-    assert result["extracted_text"] == "Vacate in 3 days."
+    assert result["document_text"] == "Vacate in 3 days."
+    assert "extracted_text" not in result
 
 
 def test_intake_decodes_plain_text_upload():

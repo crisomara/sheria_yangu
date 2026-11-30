@@ -7,7 +7,9 @@ __pycache__
 .ipynb_checkpoints
 notebooks
 tests
-demo
+# Statute PDFs downloaded for checking the knowledge base. The folder is
+# git-ignored and only exists on a developer's machine, but the Dockerfile
+# copies knowledge/, so keep it out of the image.
 knowledge/pdfs
 KAGGLE_WRITEUP.md
 README.md

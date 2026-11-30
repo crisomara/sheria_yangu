@@ -2,11 +2,13 @@
 Sheria Yangu — Streamlit demo, bring-your-own-key.
 
 Every /analyse call is a real LLM spend (unlike a typical ML demo with zero
-per-request inference cost), so this demo never touches a server-side API key —
-each visitor pastes their own free Google AI Studio key, which is used only for
-their own request and is never logged, written to disk, or stored beyond the
-single pipeline run (same session-destruction guarantee as the FastAPI service,
-see utils/session.py).
+per-request inference cost), so this demo never touches a server-side API key.
+Each visitor pastes their own free Google AI Studio key. Streamlit runs this
+script on the server, so the key and the document are held in the server's
+memory for the visitor's browser session: Streamlit keeps form values, and an
+uploaded file, until the tab is closed or the session times out. They are sent
+to Google's Gemini API for each analysis and are never logged or written to
+disk. The pipeline itself keeps nothing between runs.
 
 Originally built as a Gradio app targeting Hugging Face Spaces, but HF now requires
 a PRO subscription for any Space with real compute (Gradio or Docker SDK) — only
@@ -19,7 +21,7 @@ Run locally:
 
 Deploy: connect this repo to Streamlit Community Cloud (share.streamlit.io), set
 this file as the entry point. No secrets need to be configured on the deployment
-itself, since the key lives only in each visitor's own browser session.
+itself, since each visitor brings their own key.
 """
 
 from __future__ import annotations
@@ -35,9 +37,8 @@ import streamlit as st
 from openai import APIError
 
 from agents.orchestrator import OrchestratorAgent
-from tests.test_pipeline import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
+from knowledge.samples import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
 from utils.errors import ModelOutputError, UnreadableDocumentError
-from utils.session import new_session
 
 SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 SEVERITY_EMOJI = {"HIGH": "🔴", "MEDIUM": "🟠", "LOW": "🟡"}
@@ -240,7 +241,11 @@ st.markdown(
     "Every analysis is a real AI request, so this demo runs on *your own* API key "
     "rather than a shared one. Get a free key at "
     "[aistudio.google.com/apikey](https://aistudio.google.com/apikey). "
-    "It's used only for your request and is never logged or stored."
+    "It's used only for your requests and is never logged or written to disk; "
+    "the server holds it in memory until you close this tab or the session times out.\n\n"
+    "**Your document text is sent to Google's Gemini API to be analysed**, under the "
+    "[Gemini API terms](https://ai.google.dev/gemini-api/terms) for your key. "
+    "Don't paste anything you aren't willing to share with Google."
 )
 
 api_key = st.text_input("Your Google API key", type="password", placeholder="AIza...")
@@ -282,8 +287,7 @@ if submitted:
     elif uploaded_file is None and not document_text.strip():
         st.warning("Paste some document text or upload a file first, or pick an example above.")
     else:
-        session_id = new_session()
-        orchestrator = OrchestratorAgent(session_id=session_id, api_key=api_key.strip())
+        orchestrator = OrchestratorAgent(api_key=api_key.strip())
 
         with st.spinner("Running the four-agent pipeline (this takes a moment)..."):
             try:

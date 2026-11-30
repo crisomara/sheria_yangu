@@ -12,8 +12,7 @@ import os
 import pytest
 
 from agents.orchestrator import OrchestratorAgent
-from tests.test_pipeline import EVICTION_NOTICE
-from utils.session import new_session
+from knowledge.samples import EVICTION_NOTICE
 
 pytestmark = [
     pytest.mark.live,
@@ -22,7 +21,7 @@ pytestmark = [
 
 
 def test_eviction_notice_end_to_end():
-    orchestrator = OrchestratorAgent(session_id=new_session())
+    orchestrator = OrchestratorAgent()
     result = asyncio.run(orchestrator.run(document_text=EVICTION_NOTICE))
     for key in ("document_type", "summary", "your_rights", "risks", "deadlines", "next_steps"):
         assert key in result

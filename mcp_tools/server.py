@@ -267,7 +267,9 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
 
     Returns:
         A list of statute dicts, each containing:
-          act, section, title, text, tags
+          id, act, section, title, text, tags
+        where id is the entry's position in the knowledge base, so a caller
+        can refer back to the exact entry.
         At most MAX_RESULTS entries, most relevant first: the sections of the
         governing Act that this kind of document turns on, then related
         sections of that Act, then the constitutional articles that fit. An
@@ -284,7 +286,7 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         score = _statute_score(statute, profiles, topics)
         if score > 0:
             scored.append((-score, position, statute))
-    statutory = [statute for _, _, statute in sorted(scored, key=lambda item: item[:2])]
+    statutory = [{"id": position, **statute} for _, position, statute in sorted(scored, key=lambda item: item[:2])]
 
     wanted = {tag for source in profiles + topics for tag in source["constitutional"]}
     ranked_articles = sorted(
@@ -295,7 +297,7 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         ),
         key=lambda item: item[:2],
     )
-    constitutional = [statute for _, _, statute in ranked_articles]
+    constitutional = [{"id": position, **statute} for _, position, statute in ranked_articles]
     if any(profile["acts"] for profile in profiles):
         constitutional = constitutional[:MAX_CONSTITUTIONAL]
 
@@ -314,20 +316,66 @@ def list_acts() -> list[str]:
     return acts
 
 
+# "Section 38", "s.38", "Art. 23", "sections 38 and 45", "ss 4, 6, and 7": a
+# section or article word, then one number or a list of them. The "s" of a
+# possessive ("Uganda's 1995", "the Act's 38 days") is not a section word.
+_NUMBER = r"\d+[a-z]?"
+_SECTION_REF = re.compile(
+    rf"(?<!['’])\b(?:sections?|secs?|articles?|arts?|ss?)\.?\s*"
+    rf"({_NUMBER}(?:\s*(?:,\s*(?:and|&|or)?|and|&|or)\s*{_NUMBER})*)\b",
+    re.IGNORECASE,
+)
+
+
+def section_ids(text: str) -> list[str]:
+    """
+    The section and article numbers named in a piece of text, in lower case.
+
+    'Section 18 (Inserting Section 27A)' gives ['18', '27a'], 's.58(3)' gives
+    ['58'], 'Article 23' gives ['23'] and 'sections 38 and 45' gives ['38', '45'].
+    A year ('Act 2006') or a subsection ('sub 3') is not a section number and
+    is left out.
+    """
+    return [number.lower() for group in _SECTION_REF.findall(text) for number in re.findall(_NUMBER, group, re.I)]
+
+
 @mcp.tool()
 def get_section(act_name: str, section: str) -> Optional[dict]:
     """
     Retrieve a specific section from a specific Act.
 
     Args:
-        act_name: The name of the Act, e.g. 'Employment Act 2006'
-        section:  The section identifier, e.g. 'Section 58'
+        act_name: The name of the Act, or part of it, e.g. 'Employment Act'
+        section:  The section identifier, e.g. 'Section 58', '58' or '27A'
 
     Returns:
-        The statute dict if found, or None.
+        The statute dict if found, or None. The section number must match
+        exactly: 'Section 4' never returns Section 40, and '27' never returns
+        27A. A section that an amendment inserts ('Section 18 (Inserting
+        Section 27A)') is found by either number. When a number is one entry's
+        own section and another entry inserts a section with that number,
+        the entry's own section wins: in the Police (Amendment) Act,
+        'Section 13' is 'Section 13 (Inserting Section 17)', not 'Section 11
+        (Inserting Section 13)'.
     """
-    for statute in STATUTE_DB:
-        if act_name.lower() in statute["act"].lower() and section.lower() in statute["section"].lower():
+    in_act = [statute for statute in STATUTE_DB if act_name.lower() in statute["act"].lower()]
+
+    # The identifier exactly as the knowledge base writes it.
+    wanted = " ".join(section.lower().split())
+    for statute in in_act:
+        if " ".join(statute["section"].lower().split()) == wanted:
+            return statute
+
+    # Otherwise the number: 'Section 4', 's.4' and a bare '4' all mean 4.
+    numbers = section_ids(section) or re.findall(r"\b\d+[a-z]?\b", section.lower())
+    if not numbers:
+        return None
+    # An entry's own section number first, then a number it inserts.
+    for statute in in_act:
+        if section_ids(statute["section"])[:1] == numbers[:1]:
+            return statute
+    for statute in in_act:
+        if numbers[0] in section_ids(statute["section"]):
             return statute
     return None
 

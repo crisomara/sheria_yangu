@@ -199,3 +199,61 @@ def test_get_section_found_and_missing():
     first = STATUTE_DB[0]
     assert get_section(first["act"], first["section"]) == first
     assert get_section("No Such Act", "Section 0") is None
+
+
+TENANCY_IN_WRITING = "Tenancy agreement of twenty five currency points or more to be in writing"
+WITNESS = "Procurement of information and attendance of witness"
+
+
+@pytest.mark.parametrize(
+    "act, section, expected_title",
+    [
+        # The section number is matched exactly. It used to be a substring
+        # match, so "Section 4" returned Section 40 and "Section 1" returned 10.
+        ("Employment Act", "Section 4", None),
+        ("Employment Act", "Section 40", "Duty of employer to provide work"),
+        ("Landlord and Tenant Act", "Section 4", TENANCY_IN_WRITING),
+        ("Landlord and Tenant Act", "4", TENANCY_IN_WRITING),
+        ("Contracts Act", "Section 1", None),
+        ("Employment Act", "s.58", "Notice periods"),
+        # A section with a letter suffix, inserted into the principal Act by an amendment.
+        ("Police (Amendment) Act", "Section 27A", WITNESS),
+        ("Police", "27a", WITNESS),
+        ("Police (Amendment) Act", "Section 27", None),
+        ("Police (Amendment) Act", "Section 3", None),  # not the "sub 3" entry
+        (
+            "Police (Amendment) Act",
+            "Section 18 (Inserting Section 27A, sub 3)",
+            "Offence for non-attendance of witness",
+        ),
+        # 13 and 20 are each the Act's own section number and also a number
+        # an earlier entry inserts ("Section 11 (Inserting Section 13)"). The
+        # Act's own section wins; the inserted one is found by its full label.
+        ("Police (Amendment) Act", "Section 13", "Resignation by police officers"),
+        ("Police (Amendment) Act", "13", "Resignation by police officers"),
+        ("Police (Amendment) Act", "Section 20", "Summary dismissal power"),
+        ("Police (Amendment) Act", "s.20", "Summary dismissal power"),
+        ("Police (Amendment) Act", "Section 17", "Resignation by police officers"),
+        (
+            "Police (Amendment) Act",
+            "Section 11 (Inserting Section 13)",
+            "Delegation by the President of power of appointment",
+        ),
+        ("Employment Act", "Section", None),
+    ],
+)
+def test_get_section_matches_the_section_number_exactly(act, section, expected_title):
+    statute = get_section(act, section)
+    assert (statute["title"] if statute else None) == expected_title
+
+
+def test_section_ids_reads_numbers_not_years_or_subsections():
+    assert server.section_ids("Section 18 (Inserting Section 27A, sub 3)") == ["18", "27a"]
+    assert server.section_ids("Employment Act 2006, s.58(3)") == ["58"]
+    assert server.section_ids("Constitution of Uganda 1995, Art. 23") == ["23"]
+    assert server.section_ids("Landlord and Tenant Act, sections 38 and 45") == ["38", "45"]
+    assert server.section_ids("ss. 4, 6 & 7A of the Act and the 2006 rules") == ["4", "6", "7a"]
+    assert server.section_ids("sections 38, 45, and 46") == ["38", "45", "46"]
+    # The "s" of a possessive is not a section abbreviation.
+    assert server.section_ids("Uganda's 1995 Constitution, Art. 28") == ["28"]
+    assert server.section_ids("the Act’s 38 days") == []

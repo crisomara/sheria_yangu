@@ -5,6 +5,7 @@ so the Kaggle notebook can call it during the demo.
 """
 
 import json
+import logging
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -19,7 +20,12 @@ from slowapi.util import get_remote_address
 import config
 from agents.orchestrator import OrchestratorAgent
 from utils.errors import ModelOutputError, UnreadableDocumentError
-from utils.session import new_session
+
+# uvicorn configures only its own loggers, so give the app's a handler. Log
+# lines carry stage names, counts, ids and error types, never document text
+# or the API key.
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("sheria_yangu.api")
 
 app = FastAPI(
     title="Sheria Yangu",
@@ -55,6 +61,7 @@ async def security_headers(request: Request, call_next):
 @app.exception_handler(ValueError)
 async def value_error_handler(request, exc: ValueError):
     # Raised by config.get_api_key() when no key is configured — message is safe to surface.
+    logger.error("Configuration error: %s", exc)
     return JSONResponse(
         status_code=500,
         content={"detail": str(exc)},
@@ -64,7 +71,14 @@ async def value_error_handler(request, exc: ValueError):
 @app.exception_handler(APIError)
 async def api_error_handler(request, exc: APIError):
     # Covers auth failures, rate limits, and connection errors from the LLM provider.
-    # Full detail is already logged server-side by uvicorn; don't echo internals to the client.
+    # An exception answered by a handler is not logged by uvicorn, so log the
+    # type and status here. The message is left out: it can repeat the
+    # provider's reply. The client gets a fixed message.
+    logger.warning(
+        "Model provider request failed: %s, status %s",
+        type(exc).__name__,
+        getattr(exc, "status_code", "none"),
+    )
     return JSONResponse(
         status_code=502,
         content={"detail": "The upstream AI provider request failed. Check server logs and your API key/quota."},
@@ -74,6 +88,7 @@ async def api_error_handler(request, exc: APIError):
 @app.exception_handler(json.JSONDecodeError)
 async def json_decode_error_handler(request, exc: json.JSONDecodeError):
     # An agent's LLM response didn't come back as valid JSON.
+    logger.warning("A model reply was not valid JSON")
     return JSONResponse(status_code=502, content={"detail": MALFORMED_REPLY_DETAIL})
 
 
@@ -81,7 +96,8 @@ async def json_decode_error_handler(request, exc: json.JSONDecodeError):
 async def model_output_error_handler(request, exc: ModelOutputError):
     # A model reply was empty, was not JSON, or was JSON in the wrong shape
     # (see utils/schemas.py). The client gets the same answer in each case.
-    print(f"[API] {exc}")
+    # The message names the fields at fault and never quotes the reply.
+    logger.warning("%s", exc)
     return JSONResponse(status_code=502, content={"detail": MALFORMED_REPLY_DETAIL})
 
 
@@ -120,13 +136,13 @@ app.add_middleware(
 
 class TextQueryRequest(BaseModel):
     # max_length keeps a single request from burning excessive LLM tokens/quota;
-    # a real notice/contract/summons is well under this. session_id is
-    # deliberately NOT client-suppliable — always server-generated (see
-    # utils/session.py) so a client can never reference someone else's session.
+    # a real notice/contract/summons is well under this.
     text: str = Field(..., min_length=1, max_length=config.MAX_TEXT_LENGTH)
 
 
 class AnalysisResponse(BaseModel):
+    # An id made for this one run. It matches the server's log lines for the
+    # run; nothing is stored under it. The name is kept for existing clients.
     session_id: str
     document_type: str
     summary: str
@@ -153,8 +169,7 @@ async def analyse_text(request: Request, body: TextQueryRequest):
     Accepts raw pasted text — a contract clause, a notice, a query.
     No file upload needed; ideal for the Kaggle notebook demo.
     """
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id)
+    orchestrator = OrchestratorAgent()
     result = await orchestrator.run(document_text=body.text)
     return result
 
@@ -164,15 +179,15 @@ async def analyse_text(request: Request, body: TextQueryRequest):
 async def analyse_file(request: Request, file: UploadFile = File(...)):
     """
     Accepts a PDF or .txt upload.
-    Content is parsed in-memory; nothing is written to disk.
+    The API does not save the file. Starlette spools an upload over 1 MB to a
+    temporary file while the request is read and deletes it afterwards.
     """
     if file.content_type not in ("application/pdf", "text/plain"):
         raise HTTPException(status_code=415, detail="Only PDF and plain text files are supported.")
 
     raw_bytes = await _read_upload_within_limit(file)
 
-    session_id = new_session()
-    orchestrator = OrchestratorAgent(session_id=session_id)
+    orchestrator = OrchestratorAgent()
     result = await orchestrator.run(raw_bytes=raw_bytes, mime_type=file.content_type)
     return result
 

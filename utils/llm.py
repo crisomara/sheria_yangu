@@ -11,7 +11,9 @@ so an empty reply, broken JSON or a reply in the wrong shape is reported the
 same way (ModelOutputError) instead of surfacing later as a server error.
 """
 
+import asyncio
 import json
+import logging
 import re
 
 from openai import APIStatusError
@@ -19,14 +21,29 @@ from pydantic import BaseModel, ValidationError
 
 from utils.errors import ModelOutputError
 
+logger = logging.getLogger(__name__)
+
 
 async def create_with_fallback(client, primary_model: str, fallback_model: str, messages: list[dict], agent_label: str):
+    """
+    Calls the model and returns its completion.
+
+    The OpenAI client is synchronous and a call can take many seconds, so it
+    runs in a worker thread. The event loop stays free in the meantime, and the
+    API keeps answering other requests, /health included.
+    """
     try:
-        return client.chat.completions.create(model=primary_model, messages=messages)
+        return await asyncio.to_thread(client.chat.completions.create, model=primary_model, messages=messages)
     except APIStatusError as e:
         if e.status_code in (402, 429):
-            print(f"[{agent_label}] {primary_model} unavailable ({e.status_code}), falling back to {fallback_model}...")
-            return client.chat.completions.create(model=fallback_model, messages=messages)
+            logger.warning(
+                "%s: %s unavailable (status %s), falling back to %s",
+                agent_label,
+                primary_model,
+                e.status_code,
+                fallback_model,
+            )
+            return await asyncio.to_thread(client.chat.completions.create, model=fallback_model, messages=messages)
         raise
 
 

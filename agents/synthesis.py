@@ -10,9 +10,11 @@ from openai import OpenAI
 
 from config import get_base_url, get_fallback_model, get_standard_model
 from utils.llm import create_with_fallback, parse_agent_json
+from utils.prompts import DERIVED_DATA_RULE
 from utils.schemas import SynthesisOutput
 
-SYNTHESIS_SYSTEM_PROMPT = """You are the Synthesis Agent for Sheria Yangu, a legal
+SYNTHESIS_SYSTEM_PROMPT = (
+    """You are the Synthesis Agent for Sheria Yangu, a legal
 document understanding system for Ugandan citizens. You write the citizen-facing report.
 
 AUDIENCE: A Ugandan citizen with no legal training. Write clearly and simply.
@@ -31,6 +33,12 @@ NOT PERMITTED next steps:
   File a complaint immediately.
   Do not comply with this notice.
 
+"""
+    + DERIVED_DATA_RULE
+    + """
+Phone numbers and links for legal help are added to the report by the system,
+so do not write any phone numbers or links yourself.
+
 Always respond with valid JSON only. No preamble, no markdown fences.
 
 Output this exact schema:
@@ -40,6 +48,7 @@ Output this exact schema:
   "next_steps": ["<factual option or information available to the citizen>"]
 }
 """
+)
 
 
 class SynthesisAgent:
