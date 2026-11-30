@@ -69,3 +69,28 @@ You are not required to bring a lawyer.
 Officer: D/Cpl James Opolot
 Badge No: 4471
 """
+
+# A control for the evaluation: a lawful notice ending a monthly tenancy with
+# two months' notice (the Landlord and Tenant Act asks for thirty days). An
+# analysis should find nothing here that contravenes a statute.
+LAWFUL_TENANCY_NOTICE = """
+NOTICE OF TERMINATION OF TENANCY
+
+To: Ms. Ruth Akello
+    Flat 3, Kira Road, Kampala
+
+From: Mr. Peter Mugisha (Landlord)
+
+Date: 1 July 2026
+
+This is notice that your monthly tenancy of the above flat will end on
+31 August 2026, two months from the date of this notice.
+
+Rent remains payable until the tenancy ends. Your security deposit will be
+returned after a joint inspection of the flat on the last day of the tenancy,
+less the cost of any damage beyond normal wear and tear.
+
+Please contact me if you would like to discuss this notice.
+
+Signed: P. Mugisha
+"""

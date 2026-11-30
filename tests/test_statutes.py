@@ -238,3 +238,5 @@ def test_section_ids_reads_numbers_not_years_or_subsections():
     assert server.section_ids("Section 18 (Inserting Section 27A, sub 3)") == ["18", "27a"]
     assert server.section_ids("Employment Act 2006, s.58(3)") == ["58"]
     assert server.section_ids("Constitution of Uganda 1995, Art. 23") == ["23"]
+    assert server.section_ids("Landlord and Tenant Act, sections 38 and 45") == ["38", "45"]
+    assert server.section_ids("ss. 4, 6 & 7A of the Act and the 2006 rules") == ["4", "6", "7a"]

@@ -316,7 +316,13 @@ def list_acts() -> list[str]:
     return acts
 
 
-_SECTION_ID = re.compile(r"\b(?:section|sec|article|art|s)\.?\s*(\d+[a-z]?)\b", re.IGNORECASE)
+# "Section 38", "s.38", "Art. 23", "sections 38 and 45", "ss 4, 6": a section or
+# article word, then one number or a list of them.
+_NUMBER = r"\d+[a-z]?"
+_SECTION_REF = re.compile(
+    rf"\b(?:sections?|secs?|articles?|arts?|ss?)\.?\s*({_NUMBER}(?:\s*(?:,|and|&|or)\s*{_NUMBER})*)\b",
+    re.IGNORECASE,
+)
 
 
 def section_ids(text: str) -> list[str]:
@@ -324,10 +330,11 @@ def section_ids(text: str) -> list[str]:
     The section and article numbers named in a piece of text, in lower case.
 
     'Section 18 (Inserting Section 27A)' gives ['18', '27a'], 's.58(3)' gives
-    ['58'] and 'Article 23' gives ['23']. A year ('Act 2006') or a subsection
-    ('sub 3') is not a section number and is left out.
+    ['58'], 'Article 23' gives ['23'] and 'sections 38 and 45' gives ['38', '45'].
+    A year ('Act 2006') or a subsection ('sub 3') is not a section number and
+    is left out.
     """
-    return [number.lower() for number in _SECTION_ID.findall(text)]
+    return [number.lower() for group in _SECTION_REF.findall(text) for number in re.findall(_NUMBER, group, re.I)]
 
 
 @mcp.tool()

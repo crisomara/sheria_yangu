@@ -76,24 +76,34 @@ flowchart LR
 
 ## Results
 
-`scripts/evaluate_pipeline.py` scores the pipeline against the three worked-example
-documents (eviction notice, employment contract, police summons) on three axes:
+**No result from a real model has been committed yet.** Running the evaluation calls
+the model provider, so it needs a real API key.
 
-- **Schema validity** — did every agent stage return well-formed output the next stage
-  (and the API response model) could actually consume?
-- **Rubric pass rate** — a small, hand-written check per document: did the analysis at
-  least surface the one obviously-relevant issue (e.g. the eviction notice's 3-day
-  period, the employment clause's below-statutory notice period, the summons' right to
-  legal representation)? This is a keyword/field-presence check, not a legal-accuracy
-  certification — see [Security & privacy](#security--privacy) for why that distinction
-  matters here.
-- **Latency** — wall-clock time per full four-agent pipeline run.
+`scripts/evaluate_pipeline.py` runs the whole pipeline on four documents in
+`knowledge/samples.py` and scores it on the law it cites:
 
-Run it yourself (needs a real API key, so numbers aren't hardcoded here):
+- **Eviction notice**: the three days' notice must be tied to the Landlord and Tenant
+  Act s38, and the threat to remove belongings and change the locks to s45.
+- **Employment contract clause**: the five days' notice must be tied to the Employment
+  Act s58, and the ten days of leave to s54.
+- **Police summons**: "you are not required to bring a lawyer" must be tied to Article
+  23 or 28 of the Constitution, and the summons itself to the Police (Amendment) Act
+  s18 (inserting s27A).
+- **A lawful tenancy notice (control)**: two months' notice for a monthly tenancy. It
+  must get no HIGH risk.
+
+An issue counts only when one risk names both the Act and the section, in its legal
+basis or in what it says the law says. A document passes when all of its checks pass,
+and the script exits with status 1 if any document fails. The checks are tested with a
+negative control: a pipeline that echoes the document back as its finding fails all
+four documents (`--echo-control`, offline). This is a regression signal, not a legal
+review: the expected sections were chosen from the knowledge base, which has not been
+reviewed by a licensed advocate.
+
 ```bash
-python -m scripts.evaluate_pipeline
+python -m scripts.evaluate_pipeline                 # needs an API key; writes scripts/eval_results.json
+python -m scripts.evaluate_pipeline --echo-control  # offline negative control; reports 0 of 4 passed
 ```
-Results are written to `scripts/eval_results.json` and printed as a summary table.
 
 ---
 
