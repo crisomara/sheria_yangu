@@ -316,20 +316,49 @@ def list_acts() -> list[str]:
     return acts
 
 
+_SECTION_ID = re.compile(r"\b(?:section|sec|article|art|s)\.?\s*(\d+[a-z]?)\b", re.IGNORECASE)
+
+
+def section_ids(text: str) -> list[str]:
+    """
+    The section and article numbers named in a piece of text, in lower case.
+
+    'Section 18 (Inserting Section 27A)' gives ['18', '27a'], 's.58(3)' gives
+    ['58'] and 'Article 23' gives ['23']. A year ('Act 2006') or a subsection
+    ('sub 3') is not a section number and is left out.
+    """
+    return [number.lower() for number in _SECTION_ID.findall(text)]
+
+
 @mcp.tool()
 def get_section(act_name: str, section: str) -> Optional[dict]:
     """
     Retrieve a specific section from a specific Act.
 
     Args:
-        act_name: The name of the Act, e.g. 'Employment Act 2006'
-        section:  The section identifier, e.g. 'Section 58'
+        act_name: The name of the Act, or part of it, e.g. 'Employment Act'
+        section:  The section identifier, e.g. 'Section 58', '58' or '27A'
 
     Returns:
-        The statute dict if found, or None.
+        The statute dict if found, or None. The section number must match
+        exactly: 'Section 4' never returns Section 40, and '27' never returns
+        27A. A section that an amendment inserts ('Section 18 (Inserting
+        Section 27A)') is found by either number.
     """
-    for statute in STATUTE_DB:
-        if act_name.lower() in statute["act"].lower() and section.lower() in statute["section"].lower():
+    in_act = [statute for statute in STATUTE_DB if act_name.lower() in statute["act"].lower()]
+
+    # The identifier exactly as the knowledge base writes it.
+    wanted = " ".join(section.lower().split())
+    for statute in in_act:
+        if " ".join(statute["section"].lower().split()) == wanted:
+            return statute
+
+    # Otherwise the number: 'Section 4', 's.4' and a bare '4' all mean 4.
+    numbers = section_ids(section) or re.findall(r"\b\d+[a-z]?\b", section.lower())
+    if not numbers:
+        return None
+    for statute in in_act:
+        if numbers[0] in section_ids(statute["section"]):
             return statute
     return None
 
