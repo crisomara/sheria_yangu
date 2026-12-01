@@ -1,11 +1,14 @@
 # Sheria Yangu dependencies
-openai>=3.37.0
-fastmcp>=4.1.6
-fastapi>=0.162.0
-uvicorn>=0.54.0
-pypdf>=4.0.0
-python-multipart>=0.0.12
-pydantic>=2.14.1
-python-dotenv>=1.0.0
-slowapi>=0.1.10
-streamlit>=1.38.0
+# Exact versions, as last installed by a green CI run, so a new release cannot
+# change the API or the demo without a commit. Dependabot proposes the updates.
+openai==3.60.0
+fastmcp==4.2.6
+fastapi==0.165.0
+uvicorn==0.55.0
+pypdf==7.2.0
+python-multipart==0.0.34
+pydantic==2.14.4
+python-dotenv==1.2.4
+slowapi==0.1.10
+# Only the Streamlit demo needs this; the Dockerfile leaves it out of the API image.
+streamlit==1.67.0

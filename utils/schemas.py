@@ -19,12 +19,31 @@ with http://, https://, www. or //, a host name followed by a path
 path (example.org) is left as plain text; markdown does not make it a link.
 """
 
+import logging
 import re
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
+logger = logging.getLogger(__name__)
+
 LINK_REMOVED = "[link removed]"
+
+# The labels the Intake Agent may give a document. Its prompt lists them, the
+# schema below maps every reply onto one of them, and mcp_tools/server.py has a
+# statute profile for each label except "Other" (tests/test_statutes.py checks
+# that the two lists agree).
+DOCUMENT_TYPES = (
+    "Employment Contract",
+    "Eviction Notice",
+    "Police Summons",
+    "Land Agreement",
+    "Court Order",
+    "Tenancy Agreement",
+    "Loan Agreement",
+    "Government Notice",
+    "Other",
+)
 
 # Model text can repeat the user's document, so each pattern is bounded and
 # cannot cross a bracket, parenthesis or space it is looking for. A long run of
@@ -78,6 +97,26 @@ def _text_list(value):
     return value
 
 
+def _document_type(value: str) -> str:
+    """
+    One of DOCUMENT_TYPES. Case and spacing are ignored, a label inside a
+    longer reply ("Eviction Notice (residential)") counts as that label, and
+    anything else becomes "Other". The type picks the statutes and heads the
+    report, so a near miss must not pass through as free text.
+    """
+    spoken = " ".join(value.split()).casefold()
+    for label in DOCUMENT_TYPES:
+        if spoken == label.casefold():
+            return label
+    # The reply is model text, so the log line names only the label used.
+    for label in DOCUMENT_TYPES[:-1]:
+        if label.casefold() in spoken:
+            logger.info("Intake: the document type was not given as a bare label; read it as %s", label)
+            return label
+    logger.info("Intake: the document type was not one of the labels; using Other")
+    return "Other"
+
+
 def _upper_token(value):
     """'high' and 'Short term' become 'HIGH' and 'SHORT_TERM'."""
     if isinstance(value, str):
@@ -90,6 +129,7 @@ PlainText = Annotated[str, AfterValidator(strip_links)]
 RequiredText = Annotated[str, AfterValidator(strip_links), AfterValidator(_not_blank)]
 Text = Annotated[str, BeforeValidator(_text), AfterValidator(strip_links)]
 TextList = Annotated[list[PlainText], BeforeValidator(_text_list)]
+DocumentType = Annotated[str, AfterValidator(strip_links), AfterValidator(_not_blank), AfterValidator(_document_type)]
 
 
 class _AgentModel(BaseModel):
@@ -98,6 +138,8 @@ class _AgentModel(BaseModel):
 
 
 class Entities(_AgentModel):
+    """What the Intake Agent found in the document, each as written there."""
+
     parties: TextList = []
     dates: TextList = []
     amounts: TextList = []
@@ -106,8 +148,10 @@ class Entities(_AgentModel):
 
 
 class IntakeOutput(_AgentModel):
+    """The Intake Agent's reply: the document type and its entities."""
+
     # No copy of the document is asked for: the agent keeps the original text.
-    document_type: RequiredText
+    document_type: DocumentType
     entities: Entities = Field(default_factory=Entities)
 
     @field_validator("entities", mode="before")
@@ -117,6 +161,8 @@ class IntakeOutput(_AgentModel):
 
 
 class StatuteChoice(_AgentModel):
+    """One statute the Research Agent picked, and why it applies."""
+
     # The id of a statute the Research Agent was offered. The agent looks the
     # statute up by id, so its wording always comes from the knowledge base.
     id: int
@@ -124,6 +170,8 @@ class StatuteChoice(_AgentModel):
 
 
 class ResearchOutput(_AgentModel):
+    """The Research Agent's reply: the statutes it picked."""
+
     statutes: list[StatuteChoice] = []
 
     @field_validator("statutes", mode="before")
@@ -133,6 +181,8 @@ class ResearchOutput(_AgentModel):
 
 
 class Risk(_AgentModel):
+    """A clause set against the law, with how serious the gap is (HIGH, MEDIUM or LOW)."""
+
     clause: Text = ""
     severity: Annotated[Literal["HIGH", "MEDIUM", "LOW"], BeforeValidator(_upper_token)]
     what_document_says: Text = ""
@@ -142,18 +192,24 @@ class Risk(_AgentModel):
 
 
 class Deadline(_AgentModel):
+    """A date or time limit in the document, with its urgency (IMMEDIATE, SHORT_TERM or GENERAL)."""
+
     description: Text = ""
     date_mentioned: Text = ""
     urgency: Annotated[Literal["IMMEDIATE", "SHORT_TERM", "GENERAL"], BeforeValidator(_upper_token)] = "GENERAL"
 
 
 class RightsGap(_AgentModel):
+    """A right the law gives that the document leaves out or limits."""
+
     right: Text = ""
     legal_basis: Text = ""
     status_in_document: Text = ""
 
 
 class AnalysisOutput(_AgentModel):
+    """The Analysis Agent's reply: risks, deadlines and rights gaps."""
+
     risks: list[Risk] = []
     deadlines: list[Deadline] = []
     rights_gaps: list[RightsGap] = []
@@ -165,6 +221,8 @@ class AnalysisOutput(_AgentModel):
 
 
 class SynthesisOutput(_AgentModel):
+    """The Synthesis Agent's reply: the plain-language summary, rights and options."""
+
     summary: RequiredText
     your_rights: TextList = []
     next_steps: TextList = []

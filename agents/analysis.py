@@ -26,11 +26,12 @@ CRITICAL CONSTRAINT - factual comparison only, no legal advice:
 
 import json
 import logging
+from typing import Optional
 
 from openai import OpenAI
 
-from config import get_base_url, get_fallback_model, get_reasoning_model
-from utils.llm import create_with_fallback, parse_agent_json
+from config import get_fallback_model, get_reasoning_model
+from utils.llm import create_with_fallback, make_client, parse_agent_json
 from utils.prompts import DOCUMENT_RULE, wrap_document
 from utils.schemas import AnalysisOutput
 
@@ -103,11 +104,10 @@ If there are no items in a category return an empty list [].
 
 
 class AnalysisAgent:
-    def __init__(self, api_key: str):
-        self.client = OpenAI(
-            base_url=get_base_url(),
-            api_key=api_key,
-        )
+    """Compares the document with the statutes and lists risks, deadlines and rights gaps."""
+
+    def __init__(self, api_key: str, client: Optional[OpenAI] = None):
+        self.client = client if client is not None else make_client(api_key)
         self.model = get_reasoning_model()
         self.fallback = get_fallback_model()
 
@@ -122,7 +122,8 @@ class AnalysisAgent:
 
         document_text is the document as the citizen supplied it, and statutes
         hold the knowledge-base wording, so the comparison is made against the
-        originals.
+        originals. Returns {"risks", "deadlines", "rights_gaps"}; raises
+        ModelOutputError when the reply has the wrong shape.
         """
         response = await create_with_fallback(
             self.client,

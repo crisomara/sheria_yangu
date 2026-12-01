@@ -16,6 +16,9 @@ static (no-backend) Spaces stay free. Rebuilt here for Streamlit Community Cloud
 instead, the same free-hosting platform already proven for the Music Taste
 Recommender project.
 
+The logic behind the page (running the pipeline, the messages, the report's
+markdown) lives in app/demo.py, where it is unit tested.
+
 Run locally:
     streamlit run app/streamlit_app.py
 
@@ -26,7 +29,6 @@ itself, since each visitor brings their own key.
 
 from __future__ import annotations
 
-import asyncio
 import sys
 from pathlib import Path
 
@@ -34,69 +36,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import streamlit as st
-from openai import APIError
 
-from agents.orchestrator import OrchestratorAgent
+import config
+from app.demo import PASTED_TEXT, UPLOADED_FILE, analyse, escape_markdown, render_report
 from knowledge.samples import EMPLOYMENT_CONTRACT_CLAUSE, EVICTION_NOTICE, POLICE_SUMMONS
-from utils.errors import ModelOutputError, UnreadableDocumentError
-
-SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
-SEVERITY_EMOJI = {"HIGH": "🔴", "MEDIUM": "🟠", "LOW": "🟡"}
-URGENCY_EMOJI = {"IMMEDIATE": "⏰", "SHORT_TERM": "🗓️", "GENERAL": "📌"}
 
 EXAMPLES = {
     "Eviction notice": EVICTION_NOTICE,
     "Employment contract": EMPLOYMENT_CONTRACT_CLAUSE,
     "Police summons": POLICE_SUMMONS,
 }
-
-
-def render_report(result: dict) -> str:
-    parts = [
-        f"## {result['document_type']}",
-        result["summary"],
-    ]
-
-    if result["your_rights"]:
-        parts.append("### Your rights")
-        parts += [f"- {r}" for r in result["your_rights"]]
-
-    risks = sorted(result["risks"], key=lambda r: SEVERITY_ORDER.get(r.get("severity", "LOW"), 3))
-    if risks:
-        parts.append("### Risks")
-        for r in risks:
-            emoji = SEVERITY_EMOJI.get(r.get("severity", ""), "⚪")
-            parts.append(f"**{emoji} {r.get('severity', '')}: {r.get('plain_explanation', '')}**")
-            if r.get("what_document_says"):
-                parts.append(f"- Document says: {r['what_document_says']}")
-            if r.get("what_law_says"):
-                parts.append(f"- Law says: {r['what_law_says']}")
-            if r.get("legal_basis"):
-                parts.append(f"- Legal basis: {r['legal_basis']}")
-
-    if result["deadlines"]:
-        parts.append("### Deadlines")
-        for d in result["deadlines"]:
-            emoji = URGENCY_EMOJI.get(d.get("urgency", ""), "•")
-            parts.append(f"- {emoji} **{d.get('description', '')}** ({d.get('date_mentioned', '')})")
-
-    if result["next_steps"]:
-        parts.append("### Next steps")
-        parts += [f"- {s}" for s in result["next_steps"]]
-
-    if result["legal_referrals"]:
-        parts.append("### Legal referrals")
-        for ref in result["legal_referrals"]:
-            line = f"- **{ref.get('name', '')}**"
-            if ref.get("phone"):
-                line += f" · {ref['phone']}"
-            if ref.get("url"):
-                line += f" · {ref['url']}"
-            parts.append(line)
-
-    parts.append(f"\n---\n*{result['disclaimer']}*")
-    return "\n\n".join(parts)
-
 
 st.set_page_config(page_title="Sheria Yangu", page_icon="⚖️", layout="centered")
 
@@ -112,32 +61,63 @@ st.markdown(
   .block-container { padding-top: 2rem; max-width: 760px; }
 
   /* Uganda flag colors (black / gold / red) used as a restrained accent palette
-     rather than literally reproducing the flag. */
+     rather than literally reproducing the flag. --ug-gold is for decoration
+     (the divider, the scale, borders); gold text uses --ug-gold-text, which
+     passes WCAG AA contrast on the page background. */
   :root {
     --ug-black: #1A1A1A;
     --ug-gold: #B8860B;
+    --ug-gold-text: #7A5A00;
     --ug-red: #A6192E;
+    --page-bg: #FBF8F2;
   }
 
-  .hero { text-align: center; margin-bottom: 0.5rem; }
+  /* A visible, high-contrast keyboard focus ring on every control. Streamlit's
+     own ring is a faint tint of the primary colour. Text fields and radio
+     options get it on their visible box, since the native element inside is
+     clipped or hidden. */
+  button:focus-visible, [role="tab"]:focus-visible, a:focus-visible,
+  [data-baseweb="input"]:focus-within, [data-baseweb="textarea"]:focus-within,
+  label[data-baseweb="radio"]:has(input:focus-visible) {
+    outline: 3px solid #1A1A1A !important;
+    outline-offset: 2px !important;
+  }
+
+  /* The hero carries its own background, so its dark text stays readable if a
+     visitor switches Streamlit to its dark theme. */
+  .hero {
+    text-align: center;
+    background: var(--page-bg);
+    border-radius: 12px;
+    padding: 1rem 1rem 0.2rem;
+    margin-bottom: 1.6rem;
+  }
 
   .scale-svg { margin: 0 auto 0.5rem; display: block; }
+  /* The beam tips once and settles, and stays still for visitors who ask for
+     reduced motion. */
   .scale-beam {
     transform-origin: 100px 30px;
-    animation: scale-tilt 4.2s ease-in-out infinite alternate;
+    animation: scale-tilt 4s ease-in-out 1;
   }
   @keyframes scale-tilt {
-    0%   { transform: rotate(-5deg); }
-    100% { transform: rotate(5deg); }
+    0%   { transform: rotate(0deg); }
+    25%  { transform: rotate(-5deg); }
+    75%  { transform: rotate(5deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scale-beam { animation: none; }
   }
 
-  .hero-title {
+  .hero h1.hero-title {
     font-family: 'Playfair Display', Georgia, serif;
     font-weight: 800;
     font-size: 3.2rem;
     color: var(--ug-black);
     letter-spacing: -0.01em;
     margin: 0;
+    padding: 0;
     line-height: 1.05;
   }
   .hero-subtitle {
@@ -145,7 +125,7 @@ st.markdown(
     font-style: italic;
     font-weight: 600;
     font-size: 1.15rem;
-    color: var(--ug-gold);
+    color: var(--ug-gold-text);
     margin: 0.2rem 0 1rem;
   }
 
@@ -165,7 +145,7 @@ st.markdown(
     color: #4A4A4A;
     font-size: 1.02rem;
     max-width: 56ch;
-    margin: 0 auto 1.8rem;
+    margin: 0 auto 1rem;
     line-height: 1.55;
   }
 
@@ -179,9 +159,14 @@ st.markdown(
     font-size: 0.92rem;
     color: var(--ug-black);
   }
-  .scope-box .scope-title {
+  .scope-box h2.scope-title {
+    font-family: inherit;
+    font-size: 1em;
     font-weight: 700;
-    margin-bottom: 0.4rem;
+    color: var(--ug-black);
+    margin: 0 0 0.4rem;
+    padding: 0;
+    line-height: 1.4;
   }
   .scope-box ul { margin: 0.3rem 0 0.7rem 1.1rem; padding: 0; }
   .scope-box li { margin-bottom: 0.15rem; }
@@ -197,7 +182,7 @@ st.markdown(
 </style>
 
 <div class="hero">
-  <svg class="scale-svg" width="110" height="100" viewBox="0 0 200 160">
+  <svg class="scale-svg" width="110" height="100" viewBox="0 0 200 160" aria-hidden="true" focusable="false">
     <polygon points="70,150 130,150 105,130 95,130" fill="#1A1A1A"/>
     <rect x="97" y="30" width="6" height="100" fill="#1A1A1A"/>
     <circle cx="100" cy="30" r="6" fill="#B8860B"/>
@@ -209,19 +194,17 @@ st.markdown(
       <path d="M150,65 Q170,90 190,65" fill="none" stroke="#B8860B" stroke-width="3"/>
     </g>
   </svg>
-  <div class="hero-title">Sheria Yangu</div>
-  <div class="hero-subtitle">Know Your Rights, Uganda 🇺🇬</div>
-</div>
-
-<div class="ug-divider"></div>
-
-<div class="hero-intro">
-  Paste a contract, notice, or summons and see what it says, what Ugandan law says,
-  your rights, and your options, in plain language, in minutes.
+  <h1 class="hero-title">Sheria Yangu</h1>
+  <div class="hero-subtitle">Know Your Rights, Uganda</div>
+  <div class="ug-divider"></div>
+  <div class="hero-intro">
+    Paste a contract, notice, or summons and see what it says, what Ugandan law says,
+    your rights, and your options, in plain language, in minutes.
+  </div>
 </div>
 
 <div class="scope-box">
-  <div class="scope-title">Scope of this system</div>
+  <h2 class="scope-title">Scope of this system</h2>
   Covers eight common document types under Ugandan law: employment contracts, eviction
   notices, police summons, land and tenancy agreements, loan agreements, court orders,
   and government notices. It compares what your document says against what the named
@@ -248,71 +231,63 @@ st.markdown(
     "Don't paste anything you aren't willing to share with Google."
 )
 
+st.header("Analyse a document")
+
 api_key = st.text_input("Your Google API key", type="password", placeholder="AIza...")
 
-# A clicked example is applied here, before the text_area widget below is
-# instantiated — session_state for a widget's key can only be set before that
-# widget is created in a given run, not after (same pattern used in the Music
-# Recommender demo's suggestion-click handling).
+# A clicked example is applied here, before the widgets below are instantiated —
+# session_state for a widget's key can only be set before that widget is
+# created in a given run, not after (same pattern used in the Music
+# Recommender demo's suggestion-click handling). An example is pasted text, so
+# it also switches the input back from an upload.
 pending_example = st.session_state.pop("_pending_example", None)
 if pending_example is not None:
     st.session_state.document_text_area = pending_example
+    st.session_state.input_source = PASTED_TEXT
+elif "document_text_area" in st.session_state:
+    # Streamlit drops the state of a widget that is not drawn in a run. Setting
+    # it again keeps the pasted text while the upload option is showing.
+    st.session_state.document_text_area = st.session_state.document_text_area
 
-st.caption("Or try a worked example:")
+st.markdown("Or try a worked example:")
 cols = st.columns(len(EXAMPLES))
 for col, (label, text) in zip(cols, EXAMPLES.items(), strict=True):
     if col.button(label, use_container_width=True):
         st.session_state._pending_example = text
         st.rerun()
 
-tab_text, tab_pdf = st.tabs(["Paste text", "Upload PDF"])
-with tab_text:
+# Only the chosen input is analysed, so a file uploaded earlier can never
+# stand in for the text on screen.
+source = st.radio("What do you want to analyse?", (PASTED_TEXT, UPLOADED_FILE), key="input_source", horizontal=True)
+uploaded_file = None
+document_text = ""
+if source == PASTED_TEXT:
     document_text = st.text_area(
         "Document text",
         height=250,
         key="document_text_area",
+        max_chars=config.MAX_TEXT_LENGTH,
         placeholder="Paste a contract, notice, or summons here...",
     )
-with tab_pdf:
-    uploaded_file = st.file_uploader("Upload a PDF or .txt file", type=["pdf", "txt"])
+else:
+    uploaded_file = st.file_uploader("Upload a PDF or .txt file", type=["pdf", "txt"], key="document_upload")
+    if uploaded_file is not None:
+        st.caption(f"Will analyse the uploaded file {escape_markdown(uploaded_file.name)}.")
 
-submitted = st.button("Analyse document", type="primary")
+if st.button("Analyse document", type="primary"):
+    upload = (uploaded_file.name, uploaded_file.getvalue()) if uploaded_file is not None else None
+    with st.spinner("Running the four-agent pipeline (this takes a moment)..."):
+        outcome = analyse(api_key, source, document_text, upload)
 
-if submitted:
-    if not api_key.strip():
-        st.warning(
-            "Paste a free Google API key above first. Get one at "
-            "[aistudio.google.com/apikey](https://aistudio.google.com/apikey)."
-        )
-    elif uploaded_file is None and not document_text.strip():
-        st.warning("Paste some document text or upload a file first, or pick an example above.")
+    if outcome.report is not None:
+        # A live region, so a screen reader announces the result while focus
+        # stays on the button. Its text is fixed; nothing the visitor typed goes in.
+        st.markdown('<div role="status">Report ready. It starts below.</div>', unsafe_allow_html=True)
+        st.caption(f"Analysed: {escape_markdown(outcome.subject)}")
+        st.markdown(render_report(outcome.report))
+    elif outcome.level == "warning":
+        st.warning(outcome.message)
     else:
-        orchestrator = OrchestratorAgent(api_key=api_key.strip())
-
-        with st.spinner("Running the four-agent pipeline (this takes a moment)..."):
-            try:
-                if uploaded_file is not None:
-                    raw_bytes = uploaded_file.read()
-                    mime_type = "application/pdf" if uploaded_file.name.lower().endswith(".pdf") else "text/plain"
-                    result = asyncio.run(orchestrator.run(raw_bytes=raw_bytes, mime_type=mime_type))
-                else:
-                    result = asyncio.run(orchestrator.run(document_text=document_text))
-            except APIError:
-                st.error(
-                    "The AI provider rejected that request. Double-check the API key is valid and has quota remaining."
-                )
-                result = None
-            except UnreadableDocumentError as e:
-                st.warning(str(e))
-                result = None
-            except ModelOutputError:
-                st.error("The AI model returned a reply that could not be read. Please try again.")
-                result = None
-            except Exception as e:  # noqa: BLE001 - demo UI, show a clean message not a stack trace
-                st.error(f"Something went wrong processing that document: {e}")
-                result = None
-
-        if result is not None:
-            st.markdown(render_report(result))
+        st.error(outcome.message)
 
 st.markdown("---\nSource: [github.com/crisomara/sheria_yangu](https://github.com/crisomara/sheria_yangu)")

@@ -17,6 +17,7 @@ To run as part of the pipeline, the Research Agent connects to this
 server in-process through a FastMCP client.
 """
 
+import copy
 import re
 from typing import Optional
 
@@ -49,7 +50,8 @@ CORE_WEIGHT = 4  # the sections this kind of document turns on
 RELATED_WEIGHT = 2  # useful background from the same Act
 CONTEXT_WEIGHT = 2  # a topic the document itself mentions
 
-# One profile per document type the Intake Agent can return.
+# One profile per document type the Intake Agent can return
+# (utils.schemas.DOCUMENT_TYPES, apart from "Other"), keyed in lower case.
 #   acts            Acts that govern the document, matched against the Act name.
 #                   Tags only count inside these Acts, because the same tag means
 #                   different things in different Acts ("termination" of a job
@@ -286,7 +288,10 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         score = _statute_score(statute, profiles, topics)
         if score > 0:
             scored.append((-score, position, statute))
-    statutory = [{"id": position, **statute} for _, position, statute in sorted(scored, key=lambda item: item[:2])]
+    # Deep copies: a caller that edits a result must not change the knowledge base.
+    statutory = [
+        {"id": position, **copy.deepcopy(statute)} for _, position, statute in sorted(scored, key=lambda item: item[:2])
+    ]
 
     wanted = {tag for source in profiles + topics for tag in source["constitutional"]}
     ranked_articles = sorted(
@@ -297,11 +302,12 @@ def lookup_statutes(document_type: str, context: Optional[str] = None) -> list[d
         ),
         key=lambda item: item[:2],
     )
-    constitutional = [{"id": position, **statute} for _, position, statute in ranked_articles]
+    constitutional = [{"id": position, **copy.deepcopy(statute)} for _, position, statute in ranked_articles]
     if any(profile["acts"] for profile in profiles):
         constitutional = constitutional[:MAX_CONSTITUTIONAL]
+    constitutional = constitutional[:MAX_RESULTS]
 
-    return statutory[: MAX_RESULTS - len(constitutional)] + constitutional
+    return statutory[: max(0, MAX_RESULTS - len(constitutional))] + constitutional
 
 
 @mcp.tool()
@@ -358,6 +364,12 @@ def get_section(act_name: str, section: str) -> Optional[dict]:
         'Section 13' is 'Section 13 (Inserting Section 17)', not 'Section 11
         (Inserting Section 13)'.
     """
+    # A copy, so a caller that edits the result cannot change the knowledge base.
+    return copy.deepcopy(_find_section(act_name, section))
+
+
+def _find_section(act_name: str, section: str) -> Optional[dict]:
+    """The knowledge-base entry get_section describes, or None."""
     in_act = [statute for statute in STATUTE_DB if act_name.lower() in statute["act"].lower()]
 
     # The identifier exactly as the knowledge base writes it.

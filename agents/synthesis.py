@@ -5,11 +5,12 @@ GUARDRAIL: legal information only, never legal advice.
 """
 
 import json
+from typing import Optional
 
 from openai import OpenAI
 
-from config import get_base_url, get_fallback_model, get_standard_model
-from utils.llm import create_with_fallback, parse_agent_json
+from config import get_fallback_model, get_standard_model
+from utils.llm import create_with_fallback, make_client, parse_agent_json
 from utils.prompts import DERIVED_DATA_RULE
 from utils.schemas import SynthesisOutput
 
@@ -52,15 +53,19 @@ Output this exact schema:
 
 
 class SynthesisAgent:
-    def __init__(self, api_key: str):
-        self.client = OpenAI(
-            base_url=get_base_url(),
-            api_key=api_key,
-        )
+    """Writes the plain-language part of the report: summary, rights and options."""
+
+    def __init__(self, api_key: str, client: Optional[OpenAI] = None):
+        self.client = client if client is not None else make_client(api_key)
         self.model = get_standard_model()
         self.fallback = get_fallback_model()
 
     async def run(self, document_type: str, entities: dict, analysis: dict) -> dict:
+        """
+        Returns {"summary", "your_rights", "next_steps"} written for a citizen
+        with no legal training. Raises ModelOutputError when the reply has the
+        wrong shape.
+        """
         response = await create_with_fallback(
             self.client,
             self.model,

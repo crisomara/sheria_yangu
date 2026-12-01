@@ -87,7 +87,9 @@ class FakeProvider:
     message), or a function of the user prompt that returns one of those.
     `errors[agent]` makes that agent's call raise instead. Setting `hold` to a
     threading.Event makes every call wait for it, like a slow provider; the
-    `in_flight` event is set as soon as a call starts.
+    `in_flight` event is set as soon as a call starts. `client_settings` holds
+    the settings of every client the pipeline built, and `closed` counts the
+    times one was closed.
     """
 
     def __init__(self, replies: dict | None = None):
@@ -98,7 +100,12 @@ class FakeProvider:
         self.system_prompts: dict[str, str] = {}
         self.hold: threading.Event | None = None
         self.in_flight = threading.Event()
+        self.client_settings: list[dict] = []
+        self.closed = 0
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def close(self):
+        self.closed += 1
 
     def _create(self, model, messages):
         system_prompt = messages[0]["content"]

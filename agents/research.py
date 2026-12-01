@@ -10,13 +10,14 @@ the knowledge base, and an id that was not offered is dropped.
 
 import json
 import logging
+from typing import Optional
 
 from fastmcp import Client
 from openai import OpenAI
 
-from config import get_base_url, get_fallback_model, get_standard_model
+from config import get_fallback_model, get_standard_model
 from mcp_tools.server import mcp as statute_mcp_server
-from utils.llm import create_with_fallback, parse_agent_json
+from utils.llm import create_with_fallback, make_client, parse_agent_json
 from utils.prompts import DERIVED_DATA_RULE
 from utils.schemas import ResearchOutput
 
@@ -57,15 +58,19 @@ Maximum 6 statutes. Prioritise the most directly applicable ones.
 
 
 class ResearchAgent:
-    def __init__(self, api_key: str):
-        self.client = OpenAI(
-            base_url=get_base_url(),
-            api_key=api_key,
-        )
+    """Picks the statutes that apply to the document from the knowledge base, through the MCP tool."""
+
+    def __init__(self, api_key: str, client: Optional[OpenAI] = None):
+        self.client = client if client is not None else make_client(api_key)
         self.model = get_standard_model()
         self.fallback = get_fallback_model()
 
     async def run(self, document_type: str, entities: dict) -> dict:
+        """
+        Returns {"statutes": [...]}: each chosen statute's act, section, title
+        and text as the knowledge base words them, with the model's one-line
+        relevance. Raises ModelOutputError when the reply has the wrong shape.
+        """
         candidate_statutes = await self._lookup_statutes_via_mcp(
             document_type=document_type,
             entities=entities,

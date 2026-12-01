@@ -14,6 +14,8 @@ import os
 
 from dotenv import load_dotenv
 
+from utils.errors import ConfigurationError
+
 load_dotenv()
 
 # ── API provider switch ───────────────────────────────────────────────────────
@@ -28,16 +30,17 @@ GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")
 
 # ── Active key (used by all agents) ──────────────────────────────────────────
 def get_api_key() -> str:
+    """The key for the configured provider. Raises ConfigurationError when it is not set."""
     if USE_GOOGLE_API:
         if not GOOGLE_API_KEY:
-            raise ValueError("USE_GOOGLE_API is True but GOOGLE_API_KEY is not set.")
+            raise ConfigurationError("USE_GOOGLE_API is True but GOOGLE_API_KEY is not set.")
         return GOOGLE_API_KEY
     elif OPENAI_API_KEY:
         return OPENAI_API_KEY
     elif OPENROUTER_API_KEY:
         return OPENROUTER_API_KEY
     else:
-        raise ValueError("No API key set. Add OPENAI_API_KEY or OPENROUTER_API_KEY to your .env file.")
+        raise ConfigurationError("No API key set. Add OPENAI_API_KEY or OPENROUTER_API_KEY to your .env file.")
 
 
 # ── Model configuration ───────────────────────────────────────────────────────
@@ -65,12 +68,14 @@ GOOGLE_FALLBACK_MODEL = "gemini-3.1-flash-lite"
 
 # ── Active model selection ────────────────────────────────────────────────────
 def get_base_url() -> str:
+    """The OpenAI-compatible endpoint of the configured provider."""
     if USE_GOOGLE_API:
         return GOOGLE_BASE_URL
     return OPENAI_BASE_URL if OPENAI_API_KEY else OPENROUTER_BASE_URL
 
 
 def get_standard_model() -> str:
+    """The model for the Intake, Research and Synthesis agents."""
     if USE_GOOGLE_API:
         return GOOGLE_STANDARD_MODEL
     return OPENAI_STANDARD_MODEL if OPENAI_API_KEY else OPENROUTER_STANDARD_MODEL
@@ -90,6 +95,7 @@ def get_reasoning_model() -> str:
 
 
 def get_fallback_model() -> str:
+    """The model every agent falls back to when its own model answers 402 or 429."""
     if USE_GOOGLE_API:
         return GOOGLE_FALLBACK_MODEL
     return OPENAI_FALLBACK_MODEL if OPENAI_API_KEY else OPENROUTER_FALLBACK_MODEL
@@ -108,12 +114,18 @@ ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").spli
 # free-tier) LLM quota shared by everyone using this deployment.
 RATE_LIMIT_PER_MINUTE = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "10"))
 
-# Reject /analyse/text bodies longer than this — a real notice/contract/
-# summons is well under this; anything bigger is more likely abuse than a
-# legitimate document.
+# The most text one analysis sends to a model, in characters. It applies to
+# every input: /analyse/text bodies, the text read from an upload (checked in
+# the Intake Agent before any model call) and the demo. A real notice,
+# contract or summons is well under this; anything bigger is more likely abuse
+# than a legitimate document.
 MAX_TEXT_LENGTH = int(os.environ.get("MAX_TEXT_LENGTH", "20000"))
 
-# Reject /analyse/file uploads larger than this (bytes). Checked incrementally
-# while reading, not after buffering the whole file, so an oversized upload
-# can't be used to exhaust server memory.
+# Reject /analyse/file uploads larger than this (bytes). A request whose
+# Content-Length is over this (plus a small allowance for the multipart
+# wrapping) is refused before its body is read, and a body sent without a
+# length is counted as it arrives and cut off once it passes the limit (see
+# main.py). This bounds memory, bandwidth and the temporary file Starlette
+# spools an upload to. A limit at the reverse proxy in front of the API is
+# still worth setting, so an oversized body never reaches the app at all.
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))  # 10 MB

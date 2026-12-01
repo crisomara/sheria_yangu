@@ -9,7 +9,11 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin app
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The API never imports Streamlit (only the demo does), so the image leaves it
+# and its dependencies out.
+RUN grep -v '^streamlit==' requirements.txt > /tmp/requirements-api.txt \
+    && pip install --no-cache-dir -r /tmp/requirements-api.txt \
+    && rm /tmp/requirements-api.txt
 
 COPY config.py .
 COPY main.py .

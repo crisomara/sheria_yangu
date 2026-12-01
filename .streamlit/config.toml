@@ -1,7 +1,19 @@
 [theme]
 base = "light"
-primaryColor = "#B8860B"
+# A dark gold, so white text on a primary button and gold text on the page
+# both pass WCAG AA contrast (6.4:1 and 6.0:1). The lighter flag gold
+# (#B8860B) is kept for decoration only, in app/streamlit_app.py.
+primaryColor = "#7A5A00"
 backgroundColor = "#FBF8F2"
 secondaryBackgroundColor = "#F3ECDC"
-textColor = "#1A1A1A"
+# Dark enough that Streamlit's faded caption text still passes 4.5:1.
+textColor = "#111111"
 font = "sans serif"
+# Text fields and the upload box get a visible edge (about 4:1 on the page)
+# instead of a fill that barely differs from the background.
+showWidgetBorder = true
+borderColor = "#857A66"
+
+[server]
+# The same 10 MB limit as the API's MAX_UPLOAD_BYTES (Streamlit's default is 200 MB).
+maxUploadSize = 10

@@ -62,6 +62,8 @@ class Issue:
 
 @dataclass(frozen=True)
 class Case:
+    """One sample document and what its analysis must, or must not, contain."""
+
     name: str
     document: str
     issues: tuple[Issue, ...] = ()
@@ -258,12 +260,14 @@ def orchestrator_pipeline(api_key: str) -> Pipeline:
     from agents.orchestrator import OrchestratorAgent
 
     async def run(document: str) -> dict:
+        """One document through the four agents."""
         return await OrchestratorAgent(api_key=api_key).run(document_text=document)
 
     return run
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Scores the pipeline (or the echo control) and returns 0 if every document passed, 1 if not, 2 with no key."""
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[1], formatter_class=argparse.RawTextHelpFormatter
     )
@@ -275,10 +279,11 @@ def main(argv: list[str] | None = None) -> int:
         pipeline, label = echo_pipeline, "echo control (every document should fail)"
     else:
         from config import get_api_key
+        from utils.errors import ConfigurationError
 
         try:
             api_key = get_api_key()
-        except ValueError as e:
+        except ConfigurationError as e:
             print(f"No API key: {e}")
             return 2
         pipeline, label = orchestrator_pipeline(api_key), "pipeline"

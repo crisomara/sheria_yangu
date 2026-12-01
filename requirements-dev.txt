@@ -1,5 +1,6 @@
 # Development and CI tooling (runtime deps live in requirements.txt)
+# Exact versions, as last installed by a green CI run.
 ruff==0.17.4
-pytest>=8
-pytest-cov>=5
-httpx>=0.28.1  # FastAPI TestClient
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0  # FastAPI TestClient

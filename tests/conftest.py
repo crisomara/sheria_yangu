@@ -3,12 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import agents.analysis
-import agents.intake
-import agents.research
-import agents.synthesis
 import config
 import main
+import utils.llm
 from tests.fakes import FakeProvider
 
 
@@ -23,8 +20,13 @@ def client(monkeypatch):
 def provider(monkeypatch):
     """Puts a FakeProvider behind every agent and configures a dummy key."""
     fake = FakeProvider()
-    for module in (agents.intake, agents.research, agents.analysis, agents.synthesis):
-        monkeypatch.setattr(module, "OpenAI", lambda **kwargs: fake)
+
+    def open_client(**settings):
+        # Every client the pipeline builds goes through utils.llm.make_client.
+        fake.client_settings.append(settings)
+        return fake
+
+    monkeypatch.setattr(utils.llm, "OpenAI", open_client)
     monkeypatch.setattr(config, "USE_GOOGLE_API", True)
     monkeypatch.setattr(config, "GOOGLE_API_KEY", "test-key-not-used")
     return fake

@@ -22,3 +22,6 @@ knowledge/pdfs/
 # Test coverage output
 .coverage
 coverage.xml
+
+# Model output written by python -m scripts.evaluate_pipeline
+scripts/eval_results.json
