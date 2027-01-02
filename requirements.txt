@@ -6,7 +6,7 @@ uvicorn>=0.54.0
 pypdf>=4.0.0
 python-multipart>=0.0.12
 pydantic>=2.14.1
-python-dotenv>=1.0.0
+python-dotenv>=1.2.4
 slowapi>=0.1.10
 streamlit>=1.38.0
 # pillow 13.0.0 is affected by CVE-2026-137940, fixed in 13.1.0.
